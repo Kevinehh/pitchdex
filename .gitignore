@@ -24,6 +24,9 @@ data/
 .env.*
 !.env.example
 
+# Personal files saved by Claude, such as a resume. The repository is public.
+Claude outputs/
+
 # Terraform's working files and local state, which can hold secrets. The lock file stays in Git.
 .terraform/
 *.tfstate

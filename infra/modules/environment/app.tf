@@ -58,8 +58,7 @@ resource "aws_iam_role_policy_attachment" "execution" {
 locals {
   secrets = merge(
     { ConnectionStrings__Default = aws_secretsmanager_secret.connection_string.arn },
-    local.uses_unipile ? {
-      Messaging__WebhookSecret = aws_secretsmanager_secret.webhook[0].arn
+    var.uses_unipile ? {
       Messaging__UnipileApiKey = aws_secretsmanager_secret.unipile_api_key[0].arn
     } : {},
   )
@@ -142,21 +141,15 @@ resource "aws_s3_bucket_lifecycle_configuration" "imports" {
 # --- Containers ---
 
 locals {
-  base_environment = merge(
-    {
-      ASPNETCORE_ENVIRONMENT        = var.aspnet_environment
-      AWS_REGION                    = local.region
-      DataProtection__ParameterPath = local.key_parameter_path
-      Email__FromAddress            = var.email_from
-      Messaging__FrontendUrl        = "https://${var.domain_name}"
-      # CloudFront, then the load balancer.
-      Proxy__Hops = "2"
-    },
-    local.uses_unipile ? {
-      Messaging__PublicApiUrl   = "https://${var.domain_name}"
-      Messaging__UnipileBaseUrl = var.unipile_base_url
-    } : {},
-  )
+  base_environment = {
+    ASPNETCORE_ENVIRONMENT        = var.aspnet_environment
+    AWS_REGION                    = local.region
+    DataProtection__ParameterPath = local.key_parameter_path
+    Email__FromAddress            = var.email_from
+    Messaging__FrontendUrl        = "https://${var.domain_name}"
+    # CloudFront, then the load balancer.
+    Proxy__Hops = "2"
+  }
 
   # Deploys replace the image. Until the first one, nothing can start: that's expected.
   first_image = "${aws_ecr_repository.api.repository_url}:first-deploy"

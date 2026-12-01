@@ -11,23 +11,25 @@ namespace Pitchdex.Application.Integrations;
  */
 
 /// <summary>An account as the provider reports it.</summary>
+/// <param name="PreviousExternalId">Its id before the provider moved it to a new id, if it did.</param>
 public sealed record ProviderAccount(
     string ExternalId,
     AccountChannel Channel,
     string ProviderType,
     string DisplayName,
     string? Address,
-    AccountStatus Status);
+    AccountStatus Status,
+    string? PreviousExternalId = null);
 
 /// <summary>Connecting accounts and listing the ones connected.</summary>
 public interface IAccountProvider
 {
     /// <summary>
     /// A link to the provider's own sign-in page. The founder signs in there, so Pitchdex
-    /// never sees a password, then the provider sends them back to the Account page. The
-    /// workspace goes with the link, so the new account can be added to the right one.
+    /// never sees a password, then the provider sends them back to Pitchdex, where their
+    /// session says which workspace the new account joins.
     /// </summary>
-    Task<Uri> CreateConnectLinkAsync(AccountChannel channel, Guid workspaceId, CancellationToken ct);
+    Task<Uri> CreateConnectLinkAsync(AccountChannel channel, CancellationToken ct);
 
     /// <summary>A link that signs an account back in after the provider lost access.</summary>
     Task<Uri> CreateReconnectLinkAsync(string accountExternalId, CancellationToken ct);

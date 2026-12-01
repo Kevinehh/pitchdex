@@ -11,47 +11,52 @@ namespace Pitchdex.Infrastructure.Messaging.Unipile;
 internal sealed class UnipileMessagingProvider(UnipileClient unipile, MessagingSettings settings, TimeProvider clock)
     : IAccountProvider, IEmailChannel, ILinkedInChannel, IInboxProvider
 {
-    /// <summary>Unipile's names for the sign-in options each kind of account offers.</summary>
     /// <summary>Google and Microsoft sign-in only: no IMAP/SMTP mailboxes that founders set up by hand.</summary>
-    private static readonly string[] EmailProviders = ["GOOGLE", "OUTLOOK"];
-    private static readonly string[] LinkedInProviders = ["LINKEDIN"];
+    private static readonly string[] EmailProviders = ["google", "outlook"];
+    private static readonly string[] LinkedInProviders = ["linkedin"];
 
     /// <summary>How many pages one sync reads per account, so a huge backlog can't stall the others.</summary>
     private const int MaxPagesPerSync = 5;
 
-    /// <summary>The workspace id rides along as the link's name, and comes back in the webhook.</summary>
-    public async Task<Uri> CreateConnectLinkAsync(AccountChannel channel, Guid workspaceId, CancellationToken ct)
+    /// <summary>A safety stop for reading the account list, which is otherwise read to the end.</summary>
+    private const int MaxAccountPages = 100;
+
+    public async Task<Uri> CreateConnectLinkAsync(AccountChannel channel, CancellationToken ct)
     {
         var providers = channel == AccountChannel.Email ? EmailProviders : LinkedInProviders;
-        return new Uri(await unipile.CreateHostedLinkAsync(
-            HostedLink("create", providers, null, channel, workspaceId.ToString()), ct));
+        return new Uri(await unipile.CreateAuthLinkAsync(AuthLink(providers, accountId: null), ct));
     }
 
     public async Task<Uri> CreateReconnectLinkAsync(string accountExternalId, CancellationToken ct) =>
-        new(await unipile.CreateHostedLinkAsync(HostedLink("reconnect", null, accountExternalId, channel: null, name: "reconnect"), ct));
+        new(await unipile.CreateAuthLinkAsync(AuthLink(providers: null, accountExternalId), ct));
 
-    private HostedLinkRequest HostedLink(
-        string type,
-        IReadOnlyList<string>? providers,
-        string? reconnectAccount,
-        AccountChannel? channel,
-        string name) =>
+    private AuthLinkRequest AuthLink(IReadOnlyList<string>? providers, string? accountId) =>
         new(
-            type,
             providers,
-            settings.UnipileBaseUrl!,
+            accountId,
             // Short-lived on purpose: the link is used right away.
             clock.GetUtcNow().AddHours(1).UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture),
-            settings.ConnectedRedirectUrl(channel),
-            settings.FailedRedirectUrl(channel),
-            name,
-            settings.AccountWebhookUrl,
-            reconnectAccount);
+            settings.AccountCallbackUrl);
 
     public async Task<IReadOnlyList<ProviderAccount>> ListAccountsAsync(CancellationToken ct)
     {
-        using var response = await unipile.ListAccountsAsync(ct);
-        return response.Items().Select(ToAccount).OfType<ProviderAccount>().ToList();
+        var results = new List<ProviderAccount>();
+        var offset = 0;
+
+        for (var page = 0; page < MaxAccountPages; page++)
+        {
+            using var response = await unipile.ListAccountsAsync(offset, ct);
+            var items = response.Items().ToList();
+            results.AddRange(items.Select(ToAccount).OfType<ProviderAccount>());
+            offset += items.Count;
+
+            if (items.Count == 0 || !response.RootElement.Flag("has_more"))
+            {
+                break;
+            }
+        }
+
+        return results;
     }
 
     public async Task<ProviderAccount?> GetAccountAsync(string externalId, CancellationToken ct)
@@ -67,17 +72,21 @@ internal sealed class UnipileMessagingProvider(UnipileClient unipile, MessagingS
     private static ProviderAccount? ToAccount(JsonElement item)
     {
         var id = item.Str("id");
-        var type = item.Str("type");
-        if (id is null || type is null)
+        var provider = item.Str("provider");
+        if (id is null || provider is null)
         {
             return null;
         }
 
-        var (channel, address) = type switch
+        var name = item.Str("name");
+        var userId = item.Str("user_id");
+
+        // Unipile has no address field. For a mailbox it's usually the name or the owner's id;
+        // for LinkedIn, the owner's id is what stays the same across sign-ins.
+        var (channel, address) = provider switch
         {
-            "LINKEDIN" => (AccountChannel.LinkedIn, item.Str("connection_params", "im", "publicIdentifier") ?? item.Str("connection_params", "im", "username")),
-            "GOOGLE_OAUTH" or "OUTLOOK" or "ICLOUD" => (AccountChannel.Email, item.Str("connection_params", "mail", "username")),
-            "MAIL" => (AccountChannel.Email, item.Str("connection_params", "mail", "imap_user")),
+            "linkedin" => (AccountChannel.LinkedIn, userId),
+            "google" or "outlook" => (AccountChannel.Email, new[] { name, userId }.FirstOrDefault(v => v?.Contains('@') == true)),
             _ => ((AccountChannel?)null, (string?)null),
         };
 
@@ -86,30 +95,30 @@ internal sealed class UnipileMessagingProvider(UnipileClient unipile, MessagingS
             return null;
         }
 
-        return new ProviderAccount(id, channel.Value, type, item.Str("name") ?? address ?? type, address, ReadStatus(item));
+        return new ProviderAccount(
+            id,
+            channel.Value,
+            provider,
+            name ?? address ?? provider,
+            address,
+            ReadStatus(item),
+            item.Str("metadata", "v1_account_id"));
     }
 
-    /// <summary>Unipile reports a status per data source. Any source asking for credentials means reconnect.</summary>
-    private static AccountStatus ReadStatus(JsonElement item)
-    {
-        if (!item.TryGetProperty("sources", out var sources) || sources.ValueKind != JsonValueKind.Array)
-        {
-            return AccountStatus.Connected;
-        }
-
-        var statuses = sources.EnumerateArray().Select(s => s.Str("status")).ToList();
-        return statuses.Any(s => s is "CREDENTIALS" or "PERMISSIONS" or "ERROR" or "STOPPED")
-            ? AccountStatus.NeedsReconnect
-            : AccountStatus.Connected;
-    }
+    /// <summary>
+    /// Disconnected and errored accounts need the founder to sign in again. Partial and
+    /// degraded ones are still working, at least in part, so they carry on.
+    /// </summary>
+    private static AccountStatus ReadStatus(JsonElement item) =>
+        item.Str("status") is "disconnected" or "errored" ? AccountStatus.NeedsReconnect : AccountStatus.Connected;
 
     public async Task<SentItem> SendAsync(OutgoingEmail email, CancellationToken ct)
     {
         using var response = await unipile.SendEmailAsync(
             email.AccountExternalId, email.ToAddress, email.ToName, email.Subject, email.Body, email.IdempotencyKey, email.ReplyToExternalId, ct);
 
-        var root = response.RootElement;
-        return new SentItem(root.Str("provider_id") ?? root.Str("tracking_id"), root.Str("thread_id"));
+        // Unipile doesn't report the thread when sending. Replies are matched by address instead.
+        return new SentItem(response.RootElement.Str("id"), ThreadId: null);
     }
 
     public async Task<LinkedInPerson> GetProfileAsync(string accountExternalId, string identifier, bool withBackground, CancellationToken ct)
@@ -118,23 +127,31 @@ internal sealed class UnipileMessagingProvider(UnipileClient unipile, MessagingS
         return ReadPerson(response.RootElement, withBackground);
     }
 
+    /// <summary>Unipile looks without telling the person, so the view is reported separately, right after looking.</summary>
     public async Task<LinkedInPerson> ViewProfileAsync(string accountExternalId, string identifier, CancellationToken ct)
     {
-        using var response = await unipile.GetUserProfileAsync(accountExternalId, identifier, withSections: false, ct, notify: true);
-        return ReadPerson(response.RootElement, withBackground: false);
+        using var response = await unipile.GetUserProfileAsync(accountExternalId, identifier, withSections: false, ct);
+        var person = ReadPerson(response.RootElement, withBackground: false);
+
+        if (response.RootElement.Str("specifics", "notify_visit_token") is { } token)
+        {
+            await unipile.ReportProfileVisitAsync(accountExternalId, token, ct);
+        }
+
+        return person;
     }
 
     private static LinkedInPerson ReadPerson(JsonElement profile, bool withBackground)
     {
-        var providerId = profile.Str("provider_id")
+        var providerId = profile.Str("id")
             ?? throw new ProviderException("LinkedIn didn't return that profile. Check the lead's LinkedIn link.");
 
         return new LinkedInPerson(
             providerId,
-            profile.Str("headline"),
-            profile.Str("location"),
-            profile.Str("profile_picture_url"),
-            profile.Str("network_distance") switch
+            profile.Str("description"),
+            profile.Str("location") ?? profile.Str("specifics", "location"),
+            profile.Str("public_picture_url"),
+            profile.Str("specifics", "network_distance") switch
             {
                 "FIRST_DEGREE" => LinkedInDegree.First,
                 "SECOND_DEGREE" => LinkedInDegree.Second,
@@ -142,38 +159,39 @@ internal sealed class UnipileMessagingProvider(UnipileClient unipile, MessagingS
                 "OUT_OF_NETWORK" => LinkedInDegree.OutOfNetwork,
                 _ => null,
             },
-            profile.Flag("is_open_profile"),
-            profile.Flag("is_premium"),
+            profile.Flag("specifics", "is_open_profile"),
+            profile.Flag("specifics", "is_premium"),
             withBackground ? ReadBackground(profile) : null);
     }
 
     private static LinkedInBackground ReadBackground(JsonElement profile) =>
         new(
-            profile.Str("summary"),
-            profile.Int("follower_count"),
-            profile.Int("connections_count"),
-            profile.Int("shared_connections_count"),
-            profile.Array("work_experience")
-                .Where(role => role.Str("position") is not null)
-                .Select(role => new LinkedInRole(
-                    role.Str("position")!,
-                    role.Str("company"),
-                    role.Str("company_picture_url"),
-                    ProfileDate(role.Str("start")),
-                    ProfileDate(role.Str("end")),
-                    role.Str("description") is { Length: > 0 } description ? description : null))
+            profile.Str("bio") ?? profile.Str("specifics", "bio"),
+            profile.Int("followers_count") ?? profile.Int("specifics", "followers_count"),
+            profile.Int("relations_count") ?? profile.Int("specifics", "relations_count"),
+            profile.Int("shared_relations_count") ?? profile.Int("specifics", "shared_relations_count"),
+            profile.Array("specifics", "experience")
+                .Select(role => (Role: role, Title: role.Str("job_title") ?? role.Str("title")))
+                .Where(item => item.Title is not null)
+                .Select(item => new LinkedInRole(
+                    item.Title!,
+                    item.Role.Str("company", "name"),
+                    item.Role.Str("company", "picture_url"),
+                    ProfileDate(item.Role.Str("started_on")),
+                    ProfileDate(item.Role.Str("ended_on")),
+                    item.Role.Str("description") is { Length: > 0 } description ? description : null))
                 .ToList(),
-            profile.Array("education")
-                .Where(school => school.Str("school") is not null)
+            profile.Array("specifics", "education")
+                .Where(school => school.Str("school", "name") is not null)
                 .Select(school => new LinkedInSchool(
-                    school.Str("school")!,
+                    school.Str("school", "name")!,
                     school.Str("degree"),
-                    school.Str("school_picture_url"),
-                    ProfileDate(school.Str("start")),
-                    ProfileDate(school.Str("end"))))
+                    school.Str("school", "picture_url"),
+                    ProfileDate(school.Str("started_on")),
+                    ProfileDate(school.Str("ended_on"))))
                 .ToList());
 
-    /// <summary>Unipile writes profile dates as month/day/year, such as 3/1/2022.</summary>
+    /// <summary>Unipile writes profile dates as month/day/year, such as 03/01/2022.</summary>
     private static DateOnly? ProfileDate(string? value) =>
         DateOnly.TryParseExact(value, "M/d/yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
 
@@ -189,49 +207,87 @@ internal sealed class UnipileMessagingProvider(UnipileClient unipile, MessagingS
 
     public async Task<IReadOnlyList<LinkedInConnection>> ListRecentConnectionsAsync(string accountExternalId, int max, CancellationToken ct)
     {
-        var results = new List<LinkedInConnection>();
-        string? cursor = null;
+        var results = new Dictionary<string, LinkedInConnection>();
+        ListPage? page = new ListPage();
 
-        while (results.Count < max)
+        while (results.Count < max && page is { } current)
         {
-            using var response = await unipile.ListRelationsAsync(accountExternalId, cursor, ct);
-            results.AddRange(response.Items()
-                .Select(item => item.Str("member_id") is { } id ? new LinkedInConnection(id, item.Str("public_identifier")) : null)
-                .OfType<LinkedInConnection>());
+            var before = results.Count;
 
-            cursor = response.Cursor();
-            if (cursor is null)
+            using var response = await unipile.ListRelationsAsync(accountExternalId, current, ct);
+            foreach (var item in response.Items())
             {
-                break;
+                if ((item.Str("user", "id") ?? item.Str("id")) is { } id)
+                {
+                    results.TryAdd(id, new LinkedInConnection(id, item.Str("user", "public_identifier")));
+                }
             }
+
+            // A page with nobody new means LinkedIn is repeating itself. Every read costs a LinkedIn call.
+            page = results.Count > before ? current.Next(response) : null;
         }
 
-        return results.Take(max).ToList();
+        return results.Values.Take(max).ToList();
     }
 
     public async Task<IReadOnlyList<ProviderMessage>> FetchSinceAsync(ConnectedAccount account, DateTimeOffset since, CancellationToken ct)
     {
+        var results = account.Channel == AccountChannel.Email
+            ? await FetchEmailsAsync(account, since, ct)
+            : await FetchLinkedInMessagesAsync(account, since, ct);
+
+        return results.DistinctBy(m => m.ExternalId).OrderBy(m => m.SentAt).ToList();
+    }
+
+    /// <summary>Mail is read by cursor only: Gmail refuses an offset, so a page without a cursor is the last.</summary>
+    private async Task<List<ProviderMessage>> FetchEmailsAsync(ConnectedAccount account, DateTimeOffset since, CancellationToken ct)
+    {
         var results = new List<ProviderMessage>();
-        string? cursor = null;
+        ListPage? page = new ListPage();
 
-        for (var page = 0; page < MaxPagesPerSync; page++)
+        for (var read = 0; read < MaxPagesPerSync && page is { } current; read++)
         {
-            using var response = account.Channel == AccountChannel.Email
-                ? await unipile.ListEmailsAsync(account.ExternalId, since, cursor, ct)
-                : await unipile.ListMessagesAsync(account.ExternalId, since, cursor, ct);
-
-            results.AddRange(response.Items()
-                .Select(item => account.Channel == AccountChannel.Email ? ToEmail(item, account) : ToLinkedInMessage(item))
-                .OfType<ProviderMessage>());
-
-            cursor = response.Cursor();
-            if (cursor is null)
-            {
-                break;
-            }
+            using var response = await unipile.ListEmailsAsync(account.ExternalId, since, current, ct);
+            results.AddRange(response.Items().Select(item => ToEmail(item, account)).OfType<ProviderMessage>());
+            page = response.Cursor() is { } cursor ? new ListPage(cursor) : null;
         }
 
-        return results.OrderBy(m => m.SentAt).ToList();
+        return results;
+    }
+
+    /// <summary>
+    /// Unipile has no list of an account's messages, only per chat. Chats come newest first, so
+    /// reading stops at the first one with nothing new.
+    /// </summary>
+    private async Task<List<ProviderMessage>> FetchLinkedInMessagesAsync(ConnectedAccount account, DateTimeOffset since, CancellationToken ct)
+    {
+        var results = new List<ProviderMessage>();
+        ListPage? page = new ListPage();
+
+        for (var read = 0; read < MaxPagesPerSync && page is { } current; read++)
+        {
+            using var chats = await unipile.ListChatsAsync(account.ExternalId, current, ct);
+
+            foreach (var chat in chats.Items())
+            {
+                if (chat.Date("last_message_timestamp") is { } latest && latest <= since)
+                {
+                    return results;
+                }
+
+                if (chat.Str("id") is not { } chatId)
+                {
+                    continue;
+                }
+
+                using var messages = await unipile.ListChatMessagesAsync(account.ExternalId, chatId, since, ct);
+                results.AddRange(messages.Items().Select(ToLinkedInMessage).OfType<ProviderMessage>());
+            }
+
+            page = current.Next(chats);
+        }
+
+        return results;
     }
 
     private static ProviderMessage? ToEmail(JsonElement item, ConnectedAccount account)
@@ -242,7 +298,7 @@ internal sealed class UnipileMessagingProvider(UnipileClient unipile, MessagingS
             return null;
         }
 
-        var from = item.Str("from_attendee", "identifier");
+        var from = item.Array("from").Select(sender => sender.Str("email")).FirstOrDefault();
         return new ProviderMessage(
             id,
             item.Str("thread_id"),
@@ -254,10 +310,11 @@ internal sealed class UnipileMessagingProvider(UnipileClient unipile, MessagingS
             item.Date("date") ?? DateTimeOffset.UtcNow);
     }
 
+    /// <summary>LinkedIn's own notices, such as a reaction, also come through as messages. They aren't replies.</summary>
     private static ProviderMessage? ToLinkedInMessage(JsonElement item)
     {
         var id = item.Str("id");
-        if (id is null)
+        if (id is null || item.Flag("is_event") || item.Flag("is_deleted"))
         {
             return null;
         }

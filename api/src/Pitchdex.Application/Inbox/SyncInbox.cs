@@ -9,13 +9,18 @@ using Pitchdex.Domain.Messages;
 
 namespace Pitchdex.Application.Inbox;
 
+/// <param name="FailedAccounts">The names of accounts that couldn't be checked, so "nothing new" isn't claimed for them.</param>
 /// <param name="AcceptedInvitations">Filled in when the founder checks by hand, which also checks invitations.</param>
-public sealed record InboxSyncResult(int AccountsChecked, int NewReplies, int AcceptedInvitations = 0);
+public sealed record InboxSyncResult(
+    int AccountsChecked,
+    int NewReplies,
+    IReadOnlyList<string> FailedAccounts,
+    int AcceptedInvitations = 0);
 
 /// <summary>
 /// Pulls new incoming messages from every connected account and stores the ones from
 /// leads. Everything else in a founder's mailbox is ignored and never stored. A reply
-/// moves the lead to Replied. Runs every few minutes, and when the founder presses Refresh.
+/// moves the lead to Replied. Runs in the background, and when the founder presses Refresh.
 /// </summary>
 public sealed class SyncInboxHandler(
     IAppDbContext db,
@@ -26,13 +31,15 @@ public sealed class SyncInboxHandler(
     /// <summary>How far back the first sync of a new account looks.</summary>
     private static readonly TimeSpan FirstSyncWindow = TimeSpan.FromDays(14);
 
-    public async Task<InboxSyncResult> Handle(CancellationToken ct)
+    /// <param name="includeLinkedIn">False leaves out LinkedIn accounts, whose checks use up a much smaller request allowance.</param>
+    public async Task<InboxSyncResult> Handle(bool includeLinkedIn, CancellationToken ct)
     {
         var accounts = await db.ConnectedAccounts
-            .Where(a => a.Status == AccountStatus.Connected)
+            .Where(a => a.Status == AccountStatus.Connected && (includeLinkedIn || a.Channel != AccountChannel.LinkedIn))
             .ToListAsync(ct);
 
         var newReplies = 0;
+        var failedAccounts = new List<string>();
         foreach (var account in accounts)
         {
             var startedAt = clock.GetUtcNow();
@@ -45,6 +52,7 @@ public sealed class SyncInboxHandler(
             {
                 // One broken account shouldn't stop the others from syncing.
                 logger.LogWarning(ex, "Inbox sync failed for account {AccountId}", account.Id);
+                failedAccounts.Add(account.DisplayName);
                 continue;
             }
 
@@ -53,7 +61,7 @@ public sealed class SyncInboxHandler(
             await db.SaveChangesAsync(ct);
         }
 
-        return new InboxSyncResult(accounts.Count, newReplies);
+        return new InboxSyncResult(accounts.Count, newReplies, failedAccounts);
     }
 
     private async Task<int> StoreRepliesAsync(ConnectedAccount account, IReadOnlyList<ProviderMessage> fetched, CancellationToken ct)

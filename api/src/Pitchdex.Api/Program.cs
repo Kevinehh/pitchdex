@@ -34,15 +34,7 @@ var messaging = builder.Configuration.GetSection(MessagingSettings.Section).Get<
     ?? new MessagingSettings();
 if (!messaging.UsesUnipile && !builder.Environment.IsDevelopment() && !builder.Environment.IsStaging())
 {
-    throw new InvalidOperationException("Messaging:UnipileBaseUrl and Messaging:UnipileApiKey must be set in Production.");
-}
-
-// Unipile reports new accounts to a webhook, which needs this API's public address and a secret.
-if (messaging.UsesUnipile && (string.IsNullOrWhiteSpace(messaging.PublicApiUrl) || string.IsNullOrWhiteSpace(messaging.WebhookSecret)))
-{
-    throw new InvalidOperationException(
-        "With Unipile, set Messaging:PublicApiUrl (this API's public address; locally an ngrok tunnel) " +
-        "and Messaging:WebhookSecret, so connected accounts reach the right workspace.");
+    throw new InvalidOperationException("Messaging:UnipileApiKey must be set in Production.");
 }
 
 builder.Services.AddApplication();
@@ -86,7 +78,7 @@ app.Logger.LogInformation(
     messaging.UsesUnipile
         ? "Messaging: Unipile at {Url}"
         : "Messaging: practice mode (no Unipile key set). Accounts and replies are simulated.",
-    messaging.UnipileBaseUrl);
+    messaging.UnipileApiUrl);
 
 // The visitor's real address comes first: the rate limiter below goes by it.
 if (proxyHops > 0)

@@ -53,7 +53,7 @@ public sealed class MessagesController : ControllerBase
         [FromServices] SyncInvitationsHandler invitations,
         CancellationToken ct)
     {
-        var result = await inbox.Handle(ct);
+        var result = await inbox.Handle(includeLinkedIn: true, ct);
         var accepted = await invitations.Handle(ct);
         return result with { AcceptedInvitations = accepted.Accepted };
     }

@@ -23,11 +23,6 @@ variable "alert_email" {
   type        = string
 }
 
-variable "unipile_base_url" {
-  description = "Your Unipile DSN, such as https://api8.unipile.com:13851."
-  type        = string
-}
-
 provider "aws" {
   region = "us-east-1"
 
@@ -61,7 +56,7 @@ module "environment" {
   email_from         = "Pitchdex <no-reply@pitchdex.ai>"
   alert_email        = var.alert_email
   github_repository  = "Kevinehh/pitchdex"
-  unipile_base_url   = var.unipile_base_url
+  uses_unipile       = true
 
   task_cpu          = 512
   task_memory       = 1024

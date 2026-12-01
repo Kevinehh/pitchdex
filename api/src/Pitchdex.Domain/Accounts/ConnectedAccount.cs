@@ -19,12 +19,12 @@ public sealed class ConnectedAccount : IHasTimestamps, IWorkspaceOwned
 
     public AccountChannel Channel { get; set; }
 
-    /// <summary>The provider's account type, such as GOOGLE_OAUTH, OUTLOOK, MAIL or LINKEDIN.</summary>
+    /// <summary>The provider's account type, such as google, outlook or linkedin.</summary>
     public required string ProviderType { get; set; }
 
     public required string DisplayName { get; set; }
 
-    /// <summary>The email address, or the LinkedIn profile name.</summary>
+    /// <summary>The email address, or the provider's id for the LinkedIn account's owner.</summary>
     public string? Address { get; set; }
 
     public AccountStatus Status { get; set; } = AccountStatus.Connected;

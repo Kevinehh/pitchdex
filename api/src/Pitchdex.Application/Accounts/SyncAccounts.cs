@@ -19,15 +19,27 @@ public sealed class SyncAccountsHandler(
 {
     public async Task<IReadOnlyList<AccountDto>> Handle(CancellationToken ct)
     {
-        var remote = (await provider.ListAccountsAsync(ct)).ToDictionary(a => a.ExternalId);
+        var accounts = await provider.ListAccountsAsync(ct);
+        var remote = accounts.ToDictionary(a => a.ExternalId);
+        var moved = accounts
+            .Where(a => a.PreviousExternalId is not null)
+            .DistinctBy(a => a.PreviousExternalId)
+            .ToDictionary(a => a.PreviousExternalId!);
 
         // Every workspace's accounts: the provider's list covers them all in one call.
         var known = await db.ConnectedAccounts.IgnoreQueryFilters().ToListAsync(ct);
+        var knownIds = known.Select(a => a.ExternalId).ToHashSet();
         foreach (var account in known)
         {
             if (remote.TryGetValue(account.ExternalId, out var latest))
             {
                 AddConnectedAccountHandler.Apply(account, latest);
+            }
+            else if (moved.TryGetValue(account.ExternalId, out var copy) && knownIds.Add(copy.ExternalId))
+            {
+                // The provider gave this account a new id, so it carries on with its limits and history.
+                account.ExternalId = copy.ExternalId;
+                AddConnectedAccountHandler.Apply(account, copy);
             }
             else
             {

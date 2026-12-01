@@ -2814,6 +2814,7 @@ export interface components {
             accountsChecked: number;
             /** Format: int32 */
             newReplies: number;
+            failedAccounts: string[];
             /**
              * Format: int32
              * @default 0

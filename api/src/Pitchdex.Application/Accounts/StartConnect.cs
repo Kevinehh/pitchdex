@@ -10,11 +10,11 @@ public sealed record StartConnectCommand(AccountChannel Channel);
 /// <summary>Where to send the founder to sign in. The provider sends them back to the Account page.</summary>
 public sealed record ConnectLinkDto(string Url);
 
-public sealed class StartConnectHandler(IAccountProvider provider, WorkspaceContext workspace)
+public sealed class StartConnectHandler(IAccountProvider provider)
 {
     public async Task<ConnectLinkDto> Handle(StartConnectCommand command, CancellationToken ct)
     {
-        var link = await provider.CreateConnectLinkAsync(command.Channel, workspace.RequiredId, ct);
+        var link = await provider.CreateConnectLinkAsync(command.Channel, ct);
         return new ConnectLinkDto(link.ToString());
     }
 }

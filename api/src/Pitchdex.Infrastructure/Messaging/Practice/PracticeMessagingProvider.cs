@@ -39,7 +39,7 @@ public sealed class PracticeMessagingProvider(MessagingSettings settings, TimePr
     private sealed record PendingReply(string AccountExternalId, ProviderMessage Reply, DateTimeOffset DueAt);
 
     /// <summary>Practice mode's sign-in page belongs to the signed-in founder, so it knows the workspace itself.</summary>
-    public Task<Uri> CreateConnectLinkAsync(AccountChannel channel, Guid workspaceId, CancellationToken ct) =>
+    public Task<Uri> CreateConnectLinkAsync(AccountChannel channel, CancellationToken ct) =>
         Task.FromResult(new Uri($"{settings.FrontendUrl.TrimEnd('/')}/api/practice/connect?channel={channel}"));
 
     public Task<Uri> CreateReconnectLinkAsync(string accountExternalId, CancellationToken ct) =>

@@ -14,26 +14,19 @@ public sealed record MessagingSettings
     /// <summary>The web app's address. Founders come back here after signing in to an account.</summary>
     public string FrontendUrl { get; init; } = "http://localhost:5173";
 
-    /// <summary>Your Unipile DSN, such as https://api8.unipile.com:13851.</summary>
-    public string? UnipileBaseUrl { get; init; }
+    /// <summary>Unipile's API address. The default is the real one; only a test would change it.</summary>
+    public string UnipileApiUrl { get; init; } = "https://api.unipile.com";
 
+    /// <summary>A Service API Key from Unipile's V2 dashboard. Keep it in user secrets.</summary>
     public string? UnipileApiKey { get; init; }
 
+    public bool UsesUnipile => !string.IsNullOrWhiteSpace(UnipileApiKey);
+
     /// <summary>
-    /// This API's public address, such as https://api.pitchdex.ai. Unipile calls it when a
-    /// founder finishes connecting an account. Locally, a tunnel (ngrok) to this API.
+    /// Where Unipile's sign-in page sends the founder's browser, which is how a new account
+    /// reaches Pitchdex. Through the web app's address, so the sign-in cookie comes along.
     /// </summary>
-    public string? PublicApiUrl { get; init; }
-
-    /// <summary>Shared with Unipile in the webhook address, so only Unipile can add accounts. Keep it in user secrets.</summary>
-    public string? WebhookSecret { get; init; }
-
-    public bool UsesUnipile =>
-        !string.IsNullOrWhiteSpace(UnipileBaseUrl) && !string.IsNullOrWhiteSpace(UnipileApiKey);
-
-    /// <summary>Where Unipile reports a newly connected account, with the workspace that started it.</summary>
-    public string AccountWebhookUrl =>
-        $"{PublicApiUrl?.TrimEnd('/')}/api/webhooks/unipile/accounts?secret={Uri.EscapeDataString(WebhookSecret ?? "")}";
+    public string AccountCallbackUrl => $"{FrontendUrl.TrimEnd('/')}/api/integrations/unipile/connected";
 
     /// <summary>
     /// Where the provider sends the founder after signing in: the Account page, which then

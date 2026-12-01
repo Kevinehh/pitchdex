@@ -7,8 +7,8 @@ using Pitchdex.Domain.Accounts;
 namespace Pitchdex.Application.Accounts;
 
 /// <summary>
-/// Adds an account the founder has just connected to their workspace. Called by Unipile's
-/// webhook, which says which workspace started the sign-in, and by practice mode. An account
+/// Adds an account the founder has just connected to their workspace. Called when Unipile's
+/// sign-in page sends them back, and by practice mode. An account
 /// already in Pitchdex is refreshed, and never moved to another workspace.
 /// <para>
 /// Signing in to a mailbox or LinkedIn profile the workspace already has makes the provider

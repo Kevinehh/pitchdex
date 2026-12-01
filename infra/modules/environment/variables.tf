@@ -38,10 +38,10 @@ variable "alert_email" {
   type        = string
 }
 
-variable "unipile_base_url" {
-  description = "Your Unipile DSN. Leave null for practice mode, which only Staging allows."
-  type        = string
-  default     = null
+variable "uses_unipile" {
+  description = "Whether real messaging is on. Off means practice mode, which only Staging allows."
+  type        = bool
+  default     = false
 }
 
 variable "github_repository" {

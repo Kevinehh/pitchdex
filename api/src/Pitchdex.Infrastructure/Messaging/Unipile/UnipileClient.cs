@@ -7,132 +7,108 @@ using Pitchdex.Application.Integrations;
 namespace Pitchdex.Infrastructure.Messaging.Unipile;
 
 /// <summary>
-/// The raw Unipile REST API (https://developer.unipile.com). One method per endpoint
+/// The raw Unipile V2 REST API (https://developer.unipile.com/v2.0). One method per endpoint
 /// Pitchdex uses. Responses are read as JSON documents and picked apart by the classes
 /// that use them, so a field Unipile adds or renames never breaks deserialization.
 /// </summary>
 internal sealed class UnipileClient(HttpClient http)
 {
+    private const int PageSize = 100;
+
+    /// <summary>Accepts a public identifier as well as a system id, and has the profile sections Pitchdex reads.</summary>
+    private const string LinkedInClassic = "variant=linkedin_classic";
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
-    public async Task<string> CreateHostedLinkAsync(HostedLinkRequest request, CancellationToken ct)
+    public async Task<string> CreateAuthLinkAsync(AuthLinkRequest request, CancellationToken ct)
     {
-        using var response = await SendAsync(
-            new HttpRequestMessage(HttpMethod.Post, "hosted/accounts/link")
-            {
-                Content = JsonContent.Create(request, options: Json),
-            },
-            ct);
+        using var response = await SendAsync(Post("auth/link", request), ct);
 
-        return response.RootElement.GetProperty("url").GetString()
+        return response.RootElement.Str("link")
             ?? throw new ProviderException("Unipile didn't return a sign-in link.");
     }
 
-    public Task<JsonDocument> ListAccountsAsync(CancellationToken ct) =>
-        SendAsync(new HttpRequestMessage(HttpMethod.Get, "accounts?limit=250"), ct);
+    public Task<JsonDocument> ListAccountsAsync(int offset, CancellationToken ct) =>
+        GetAsync($"accounts?limit={PageSize}&offset={offset}", ct);
 
     public Task<JsonDocument> GetAccountAsync(string accountId, CancellationToken ct) =>
-        SendAsync(new HttpRequestMessage(HttpMethod.Get, $"accounts/{Uri.EscapeDataString(accountId)}"), ct);
+        GetAsync($"accounts/{Esc(accountId)}", ct);
 
     public async Task DeleteAccountAsync(string accountId, CancellationToken ct)
     {
-        using var _ = await SendAsync(new HttpRequestMessage(HttpMethod.Delete, $"accounts/{Uri.EscapeDataString(accountId)}"), ct);
+        using var _ = await SendAsync(new HttpRequestMessage(HttpMethod.Delete, $"accounts/{Esc(accountId)}"), ct);
     }
 
+    /// <param name="idempotencyKey">Unipile's V2 documentation doesn't list this header, so a retry may not be protected by it.</param>
     public Task<JsonDocument> SendEmailAsync(
         string accountId,
         string toAddress,
         string? toName,
         string subject,
-        string body,
+        string plainText,
         string idempotencyKey,
-        string? replyTo,
+        string? replyToEmailId,
         CancellationToken ct)
     {
-        var to = JsonSerializer.Serialize(new[] { new { display_name = toName ?? toAddress, identifier = toAddress } });
-        var form = new MultipartFormDataContent
-        {
-            { new StringContent(accountId), "account_id" },
-            { new StringContent(subject), "subject" },
-            { new StringContent(body), "body" },
-            { new StringContent(to), "to" },
-        };
-
-        // Unipile threads the email under the one it answers.
-        if (replyTo is not null)
-        {
-            form.Add(new StringContent(replyTo), "reply_to");
-        }
-
-        var request = new HttpRequestMessage(HttpMethod.Post, "emails") { Content = form };
+        var body = new SendEmailRequest([new EmailAttendee(toAddress, toName)], subject, plainText, replyToEmailId);
+        var request = Post($"{Esc(accountId)}/emails/send", body);
         request.Headers.Add("Idempotency-Key", idempotencyKey);
         return SendAsync(request, ct);
     }
 
     /// <summary>
     /// A LinkedIn profile, looked up by the part of the link after /in/ or by its provider id.
-    /// With sections, it also has a preview of their experience, education and About section.
-    /// With notify, LinkedIn tells the person their profile was viewed; Unipile's default is not to.
+    /// With sections, it also has a preview of their experience, education and other sections.
     /// </summary>
-    public Task<JsonDocument> GetUserProfileAsync(
-        string accountId,
-        string identifier,
-        bool withSections,
-        CancellationToken ct,
-        bool notify = false) =>
-        SendAsync(
-            new HttpRequestMessage(
-                HttpMethod.Get,
-                $"users/{Uri.EscapeDataString(identifier)}?account_id={Uri.EscapeDataString(accountId)}"
-                + (withSections ? "&linkedin_sections=*_preview" : "")
-                + (notify ? "&notify=true" : "")),
+    public Task<JsonDocument> GetUserProfileAsync(string accountId, string identifier, bool withSections, CancellationToken ct) =>
+        GetAsync(
+            $"{Esc(accountId)}/users/{Esc(identifier)}?{LinkedInClassic}" + (withSections ? "&with_sections=linkedin_*_preview" : ""),
             ct);
 
-    public async Task SendInvitationAsync(string accountId, string providerId, string? note, CancellationToken ct)
+    /// <summary>Tells LinkedIn the profile was viewed, using the token from the profile just fetched.</summary>
+    public async Task ReportProfileVisitAsync(string accountId, string token, CancellationToken ct)
     {
-        var body = new InvitationRequest(providerId, accountId, note);
         using var _ = await SendAsync(
-            new HttpRequestMessage(HttpMethod.Post, "users/invite") { Content = JsonContent.Create(body, options: Json) },
+            new HttpRequestMessage(HttpMethod.Post, $"{Esc(accountId)}/users/visit-profile?token={Esc(token)}"),
             ct);
+    }
+
+    public async Task SendInvitationAsync(string accountId, string userId, string? note, CancellationToken ct)
+    {
+        using var _ = await SendAsync(Post($"{Esc(accountId)}/users/me/relation-requests", new RelationRequest(userId, note)), ct);
     }
 
     /// <summary>Messages a LinkedIn user, starting the chat if there isn't one yet.</summary>
-    public Task<JsonDocument> StartChatAsync(string accountId, string providerId, string text, CancellationToken ct)
-    {
-        var form = new MultipartFormDataContent
-        {
-            { new StringContent(accountId), "account_id" },
-            { new StringContent(providerId), "attendees_ids" },
-            { new StringContent(text), "text" },
-        };
+    public Task<JsonDocument> StartChatAsync(string accountId, string userId, string text, CancellationToken ct) =>
+        SendAsync(Post($"{Esc(accountId)}/chats/send", new StartChatRequest(userId, text)), ct);
 
-        return SendAsync(new HttpRequestMessage(HttpMethod.Post, "chats") { Content = form }, ct);
-    }
+    public Task<JsonDocument> ListEmailsAsync(string accountId, DateTimeOffset after, ListPage page, CancellationToken ct) =>
+        GetAsync($"{Esc(accountId)}/emails?{page.Query($"limit={PageSize}&after={Timestamp(after)}")}", ct);
 
-    public Task<JsonDocument> ListEmailsAsync(string accountId, DateTimeOffset after, string? cursor, CancellationToken ct) =>
-        SendAsync(new HttpRequestMessage(HttpMethod.Get, PageQuery("emails", accountId, after, cursor)), ct);
+    /// <summary>The account's chats, most recent message first.</summary>
+    public Task<JsonDocument> ListChatsAsync(string accountId, ListPage page, CancellationToken ct) =>
+        GetAsync($"{Esc(accountId)}/chats?{page.Query($"limit={PageSize}")}", ct);
 
-    public Task<JsonDocument> ListMessagesAsync(string accountId, DateTimeOffset after, string? cursor, CancellationToken ct) =>
-        SendAsync(new HttpRequestMessage(HttpMethod.Get, PageQuery("messages", accountId, after, cursor)), ct);
+    public Task<JsonDocument> ListChatMessagesAsync(string accountId, string chatId, DateTimeOffset after, CancellationToken ct) =>
+        GetAsync($"{Esc(accountId)}/chats/{Esc(chatId)}/messages?limit={PageSize}&after={Timestamp(after)}", ct);
 
     /// <summary>One page of the account's connections.</summary>
-    public Task<JsonDocument> ListRelationsAsync(string accountId, string? cursor, CancellationToken ct)
-    {
-        var query = $"users/relations?account_id={Uri.EscapeDataString(accountId)}&limit=100";
-        return SendAsync(
-            new HttpRequestMessage(HttpMethod.Get, cursor is null ? query : $"{query}&cursor={Uri.EscapeDataString(cursor)}"),
-            ct);
-    }
+    public Task<JsonDocument> ListRelationsAsync(string accountId, ListPage page, CancellationToken ct) =>
+        GetAsync($"{Esc(accountId)}/users/me/relations?{page.Query($"limit={PageSize}")}", ct);
 
-    private static string PageQuery(string path, string accountId, DateTimeOffset after, string? cursor)
-    {
-        var query = $"{path}?account_id={Uri.EscapeDataString(accountId)}&limit=100" +
-            $"&after={Uri.EscapeDataString(after.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture))}";
-        return cursor is null ? query : $"{query}&cursor={Uri.EscapeDataString(cursor)}";
-    }
+    private static string Esc(string value) => Uri.EscapeDataString(value);
+
+    private static string Timestamp(DateTimeOffset value) =>
+        Esc(value.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture));
+
+    private static HttpRequestMessage Post<T>(string path, T body) =>
+        new(HttpMethod.Post, path) { Content = JsonContent.Create(body, options: Json) };
+
+    private Task<JsonDocument> GetAsync(string path, CancellationToken ct) =>
+        SendAsync(new HttpRequestMessage(HttpMethod.Get, path), ct);
 
     /// <summary>Sends a request and returns the JSON body, or throws a ProviderException with Unipile's reason.</summary>
     private async Task<JsonDocument> SendAsync(HttpRequestMessage request, CancellationToken ct)
@@ -146,7 +122,7 @@ internal sealed class UnipileClient(HttpClient http)
             }
             catch (HttpRequestException ex)
             {
-                throw new ProviderException("Couldn't reach Unipile. Check the Unipile address in settings.", ex);
+                throw new ProviderException("Couldn't reach Unipile. Try again in a minute.", ex);
             }
 
             using (response)
@@ -170,7 +146,7 @@ internal sealed class UnipileClient(HttpClient http)
             using var json = JsonDocument.Parse(body);
             foreach (var field in new[] { "detail", "title", "message" })
             {
-                if (json.RootElement.TryGetProperty(field, out var value) && value.GetString() is { Length: > 0 } message)
+                if (json.RootElement.Str(field) is { Length: > 0 } message)
                 {
                     return message;
                 }
@@ -185,18 +161,62 @@ internal sealed class UnipileClient(HttpClient http)
     }
 }
 
-internal sealed record HostedLinkRequest(
-    [property: JsonPropertyName("type")] string Type,
-    [property: JsonPropertyName("providers")] IReadOnlyList<string>? Providers,
-    [property: JsonPropertyName("api_url")] string ApiUrl,
-    [property: JsonPropertyName("expiresOn")] string ExpiresOn,
-    [property: JsonPropertyName("success_redirect_url")] string SuccessRedirectUrl,
-    [property: JsonPropertyName("failure_redirect_url")] string FailureRedirectUrl,
-    [property: JsonPropertyName("name")] string Name,
-    [property: JsonPropertyName("notify_url")] string NotifyUrl,
-    [property: JsonPropertyName("reconnect_account")] string? ReconnectAccount);
+/// <summary>
+/// Where a page of a list starts. Unipile pages by cursor or by offset depending on the
+/// provider, and shows which only by what it returns.
+/// </summary>
+internal readonly record struct ListPage(string? Cursor = null, int Offset = 0)
+{
+    /// <summary>Unipile asks for the cursor alone: it already carries the filters. An offset needs them repeated.</summary>
+    public string Query(string filters)
+    {
+        if (Cursor is not null)
+        {
+            return $"cursor={Uri.EscapeDataString(Cursor)}";
+        }
 
-internal sealed record InvitationRequest(
-    [property: JsonPropertyName("provider_id")] string ProviderId,
-    [property: JsonPropertyName("account_id")] string AccountId,
+        return Offset > 0 ? $"{filters}&offset={Offset}" : filters;
+    }
+
+    /// <summary>
+    /// The page after this response, or empty when it was the last. A list paged by cursor ends
+    /// when the cursor stops coming. One paged by offset never sends a cursor, and ends with an
+    /// empty page.
+    /// </summary>
+    public ListPage? Next(JsonDocument response)
+    {
+        if (response.Cursor() is { } cursor)
+        {
+            return new ListPage(cursor);
+        }
+
+        var count = response.Items().Count();
+        return Cursor is not null || count == 0 ? null : new ListPage(Offset: Offset + count);
+    }
+}
+
+/// <param name="Providers">For a new account. Leave empty when reconnecting.</param>
+/// <param name="AccountId">For reconnecting. Leave empty for a new account.</param>
+internal sealed record AuthLinkRequest(
+    [property: JsonPropertyName("providers")] IReadOnlyList<string>? Providers,
+    [property: JsonPropertyName("account_id")] string? AccountId,
+    [property: JsonPropertyName("expires_on")] string ExpiresOn,
+    [property: JsonPropertyName("redirect_uri")] string RedirectUri);
+
+internal sealed record EmailAttendee(
+    [property: JsonPropertyName("email")] string Email,
+    [property: JsonPropertyName("display_name")] string? DisplayName);
+
+internal sealed record SendEmailRequest(
+    [property: JsonPropertyName("to")] IReadOnlyList<EmailAttendee> To,
+    [property: JsonPropertyName("subject")] string Subject,
+    [property: JsonPropertyName("plain_text")] string PlainText,
+    [property: JsonPropertyName("reply_to_provider_id")] string? ReplyToProviderId);
+
+internal sealed record RelationRequest(
+    [property: JsonPropertyName("user_id")] string UserId,
     [property: JsonPropertyName("message")] string? Message);
+
+internal sealed record StartChatRequest(
+    [property: JsonPropertyName("users_ids")] string UsersIds,
+    [property: JsonPropertyName("text")] string Text);

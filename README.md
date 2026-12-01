@@ -39,31 +39,34 @@ the browser.
 
 ## Email and LinkedIn (Unipile)
 
-Founders connect mailboxes (Gmail, Outlook, others) and LinkedIn accounts through
-[Unipile](https://www.unipile.com). Pitchdex never sees their passwords: they sign in on
-Unipile's page, and Pitchdex stores only Unipile's account id.
+Founders connect mailboxes (Gmail, Outlook) and LinkedIn accounts through
+[Unipile](https://www.unipile.com)'s V2 API. Pitchdex never sees their passwords: they sign in
+on Unipile's page, and Pitchdex stores only Unipile's account id.
 
 **Practice mode.** With no Unipile key set, the API runs in practice mode. Connecting an
 account adds a pretend one, sending goes nowhere, and each email or LinkedIn message gets a
 pretend reply about 30 seconds later. The API log says which mode it's in when it starts.
 Practice data lives in memory and resets when the API restarts.
 
-**Using real Unipile.** Sign up at Unipile, then copy your DSN (the API address, such as
-`https://api8.unipile.com:13851`) and an API key from its dashboard into user secrets. They
-stay on your machine and never go into git:
+**Using real Unipile.** In Unipile's V2 dashboard, create a Service API Key and put it in user
+secrets. It stays on your machine and never goes into git:
 
 ```bash
 cd api/src/Pitchdex.Api
-dotnet user-secrets set "Messaging:UnipileBaseUrl" "https://apiXXX.unipile.com:XXXXX"
 dotnet user-secrets set "Messaging:UnipileApiKey" "your-api-key"
 ```
 
 Restart the API. Its log should now say `Messaging: Unipile at …`.
 
-**How replies arrive.** A background job checks every connected account for new messages
-every 2 minutes, and the Inbox's **Check for replies** button does the same on demand. Only
-messages from leads are stored; the rest of a founder's mailbox is ignored. Once the app has
-a public address, Unipile webhooks can replace the polling.
+**How accounts connect.** After signing in, Unipile sends the founder's browser back to
+`/api/integrations/unipile/connected`, and their session says which workspace the account
+joins. No tunnel is needed locally.
+
+**How replies arrive.** A background job checks email accounts for new messages every 2
+minutes and LinkedIn accounts every 20, because Unipile limits LinkedIn requests. The Inbox's
+**Check for replies** button checks all of them on demand. Only messages from leads are
+stored; the rest of a founder's mailbox is ignored. Once the app has a public address, Unipile
+webhooks can replace the polling.
 
 ## Deploying
 

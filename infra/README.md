@@ -20,9 +20,8 @@ visitor -> CloudFront -> S3                (the web app)
 ## First-time setup (once per environment)
 
 Do test first. You need a current AWS CLI signed in to that environment's account, Terraform 1.10
-or later, and access to the DNS for `pitchdex.ai`. Terraform asks for `alert_email`, and production
-also for `unipile_base_url`; to avoid retyping them, put them in a `terraform.tfvars` file beside
-`main.tf`, which Git ignores.
+or later, and access to the DNS for `pitchdex.ai`. Terraform asks for `alert_email`; to avoid
+retyping it, put it in a `terraform.tfvars` file beside `main.tf`, which Git ignores.
 
 ### 1. Create Terraform's state bucket
 
@@ -67,6 +66,9 @@ The first deploy hasn't happened yet, so the API service can't start: its image 
 That's expected.
 
 ### 4. Production only: add the Unipile key
+
+Use a Service API Key from Unipile's V2 dashboard. Keys expire and can't be extended, so note
+the date and swap in a new one before then.
 
 ```bash
 aws secretsmanager put-secret-value --secret-id "$(terraform output -raw unipile_api_key_secret)" --secret-string "<your key>"

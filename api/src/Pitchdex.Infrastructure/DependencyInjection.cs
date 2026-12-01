@@ -59,7 +59,7 @@ public static class DependencyInjection
         {
             services.AddHttpClient<UnipileClient>(http =>
             {
-                http.BaseAddress = new Uri($"{messaging.UnipileBaseUrl!.TrimEnd('/')}/api/v1/");
+                http.BaseAddress = new Uri($"{messaging.UnipileApiUrl.TrimEnd('/')}/v2/");
                 http.DefaultRequestHeaders.Add("X-API-KEY", messaging.UnipileApiKey);
                 http.DefaultRequestHeaders.Add("Accept", "application/json");
                 http.Timeout = TimeSpan.FromSeconds(30);
