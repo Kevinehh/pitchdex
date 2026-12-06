@@ -14,12 +14,22 @@ variable "aspnet_environment" {
 }
 
 variable "domain_name" {
-  description = "The address founders use, such as staging.pitchdex.ai."
+  description = "The address founders use, such as www.pitchdex.ai."
   type        = string
 }
 
-variable "origin_domain_name" {
-  description = "The load balancer's own address. Only CloudFront connects to it, but HTTPS needs a name."
+variable "redirect_domain_names" {
+  description = "Other addresses that send visitors on to domain_name, such as the bare pitchdex.ai."
+  type        = list(string)
+  default     = []
+}
+
+variable "backend_domain_name" {
+  description = <<-EOT
+    The API's private name, such as backend.pitchdex.ai. The load balancer has no public address,
+    and nothing looks this name up: it's only what CloudFront checks the load balancer's HTTPS
+    certificate against.
+  EOT
   type        = string
 }
 

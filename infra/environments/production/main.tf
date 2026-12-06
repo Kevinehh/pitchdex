@@ -50,13 +50,15 @@ module "environment" {
 
   name               = "production"
   aspnet_environment = "Production"
-  domain_name        = "app.pitchdex.ai"
-  origin_domain_name = "origin-app.pitchdex.ai"
-  email_domain       = "pitchdex.ai"
-  email_from         = "Pitchdex <no-reply@pitchdex.ai>"
-  alert_email        = var.alert_email
-  github_repository  = "Kevinehh/pitchdex"
-  uses_unipile       = true
+  # One site for everyone: the landing page and the app. The bare domain sends visitors to www.
+  domain_name           = "www.pitchdex.ai"
+  redirect_domain_names = ["pitchdex.ai"]
+  backend_domain_name   = "backend.pitchdex.ai"
+  email_domain          = "pitchdex.ai"
+  email_from            = "Pitchdex <no-reply@pitchdex.ai>"
+  alert_email           = var.alert_email
+  github_repository     = "Kevinehh/pitchdex"
+  uses_unipile          = true
 
   task_cpu          = 512
   task_memory       = 1024

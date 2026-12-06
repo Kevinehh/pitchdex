@@ -6,7 +6,7 @@ output "first_dns_records" {
     certificates = [
       for option in concat(
         tolist(aws_acm_certificate.web.domain_validation_options),
-        tolist(aws_acm_certificate.origin.domain_validation_options),
+        tolist(aws_acm_certificate.backend.domain_validation_options),
       ) : { type = option.resource_record_type, name = option.resource_record_name, value = option.resource_record_value }
     ]
     email_dkim = [
@@ -19,13 +19,13 @@ output "first_dns_records" {
   }
 }
 
+# The backend needs no record here: it has no public address, and CloudFront doesn't look it up.
 output "dns_records" {
-  description = "The records to add once everything exists. See infra/README.md for when."
-  value = {
-    origin = { type = "CNAME", name = var.origin_domain_name, value = aws_lb.main.dns_name }
-    # This one sends founders here, so for production add it last: it's the switch-over.
-    site = { type = "CNAME", name = var.domain_name, value = aws_cloudfront_distribution.main.domain_name }
-  }
+  description = "The records that send visitors here. For production, adding them is the switch-over: see infra/README.md."
+  value = [
+    for name in concat([var.domain_name], var.redirect_domain_names) :
+    { type = "CNAME", name = name, value = aws_cloudfront_distribution.main.domain_name }
+  ]
 }
 
 output "github_variables" {
