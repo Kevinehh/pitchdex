@@ -55,7 +55,7 @@ module "environment" {
   email_domain        = "pitchdex.ai"
   email_from          = "Pitchdex Test <no-reply@pitchdex.ai>"
   alert_email         = var.alert_email
-  github_repository   = "Kevinehh/pitchdex"
+  github_repository   = "Kevinehh@30808604/pitchdex@1438954461"
 
   # Practice mode keeps its pretend replies in memory, so the workers run inside the API.
   separate_worker = false

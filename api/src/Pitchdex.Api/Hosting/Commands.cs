@@ -12,7 +12,11 @@ namespace Pitchdex.Api.Hosting;
 /// </summary>
 public static class Commands
 {
-    /// <summary>Runs the job the arguments name. False when they don't name one, so the API starts as usual.</summary>
+    /// <summary>
+    /// Runs the job the arguments name. False when there's none, only options such as --urls, so
+    /// the API starts as usual. Any other word is a mistake: starting the web server instead would
+    /// leave a deploy waiting for a job that never ends.
+    /// </summary>
     public static async Task<bool> TryRunAsync(string[] args, WebApplication app)
     {
         switch (args)
@@ -23,6 +27,9 @@ public static class Commands
             case ["import-investors", var source]:
                 await ImportInvestorsAsync(app, source);
                 return true;
+            case [var first, ..] when !first.StartsWith('-'):
+                throw new ArgumentException(
+                    $"Unknown command \"{string.Join(' ', args)}\". Use migrate, or import-investors <file>.");
             default:
                 return false;
         }

@@ -98,7 +98,7 @@ jobs:
           task=$(aws ecs run-task --cluster "$CLUSTER" --launch-type FARGATE \
             --task-definition "$TASK_DEFINITION" \
             --network-configuration "$network" \
-            --overrides '{"containerOverrides":[{"name":"api","command":["dotnet","Pitchdex.Api.dll","migrate"]}]}' \
+            --overrides '{"containerOverrides":[{"name":"api","command":["migrate"]}]}' \
             --query 'tasks[0].taskArn' --output text)
           aws ecs wait tasks-stopped --cluster "$CLUSTER" --tasks "$task"
           code=$(aws ecs describe-tasks --cluster "$CLUSTER" --tasks "$task" \

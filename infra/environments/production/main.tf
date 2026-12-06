@@ -57,7 +57,7 @@ module "environment" {
   email_domain          = "pitchdex.ai"
   email_from            = "Pitchdex <no-reply@pitchdex.ai>"
   alert_email           = var.alert_email
-  github_repository     = "Kevinehh/pitchdex"
+  github_repository     = "Kevinehh@30808604/pitchdex@1438954461"
   uses_unipile          = true
 
   task_cpu          = 512
