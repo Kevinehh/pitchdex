@@ -87,7 +87,7 @@ export function AppPreview() {
             <i />
             <i />
           </div>
-          <div className={styles.url}>app.pitchdex.ai/inbox</div>
+          <div className={styles.url}>www.pitchdex.ai/inbox</div>
           <div className={styles.barSpacer} />
         </div>
 

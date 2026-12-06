@@ -48,14 +48,14 @@ module "environment" {
     aws.us_east_1 = aws.us_east_1
   }
 
-  name               = "test"
-  aspnet_environment = "Staging"
-  domain_name        = "staging.pitchdex.ai"
-  origin_domain_name = "origin-staging.pitchdex.ai"
-  email_domain       = "pitchdex.ai"
-  email_from         = "Pitchdex Test <no-reply@pitchdex.ai>"
-  alert_email        = var.alert_email
-  github_repository  = "Kevinehh/pitchdex"
+  name                = "test"
+  aspnet_environment  = "Staging"
+  domain_name         = "staging.pitchdex.ai"
+  backend_domain_name = "backend-staging.pitchdex.ai"
+  email_domain        = "pitchdex.ai"
+  email_from          = "Pitchdex Test <no-reply@pitchdex.ai>"
+  alert_email         = var.alert_email
+  github_repository   = "Kevinehh/pitchdex"
 
   # Practice mode keeps its pretend replies in memory, so the workers run inside the API.
   separate_worker = false

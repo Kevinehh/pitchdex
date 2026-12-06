@@ -4,7 +4,8 @@ Two environments, each in its own AWS account, built from the same Terraform mod
 
 |  | test | production |
 |---|---|---|
-| Address | `staging.pitchdex.ai` | `app.pitchdex.ai` |
+| Address | `staging.pitchdex.ai` | `www.pitchdex.ai` (the bare `pitchdex.ai` redirects there) |
+| Backend's private name | `backend-staging.pitchdex.ai` | `backend.pitchdex.ai` |
 | ASP.NET environment | `Staging` | `Production` |
 | Messaging | Practice mode: nothing reaches real people | Unipile |
 | Background sending | Inside the single API container | Its own container |
@@ -12,10 +13,17 @@ Two environments, each in its own AWS account, built from the same Terraform mod
 | Deploys | Every push to `main` | Run the Deploy workflow by hand |
 
 ```
-visitor -> CloudFront -> S3                (the web app)
-                      -> load balancer -> API containers -> Postgres
-                                          worker container -> Unipile, Postgres
+visitor -> CloudFront -> S3                         (the landing page and the web app)
+                      -> /api/* -> private load balancer -> API containers -> Postgres
+                                                           worker container -> Unipile, Postgres
 ```
+
+The load balancer has no public address. CloudFront reaches it through a VPC origin, inside AWS's
+network, so the backend's name never needs a DNS record pointing at it.
+
+DNS for `pitchdex.ai` is at Cloudflare, which is also its registrar. Set every record below to
+**DNS only** (grey cloud): if Cloudflare proxies them, it sits in front of CloudFront and HTTPS
+breaks.
 
 ## First-time setup (once per environment)
 
@@ -28,11 +36,13 @@ retyping it, put it in a `terraform.tfvars` file beside `main.tf`, which Git ign
 ```bash
 cd infra/bootstrap
 terraform init
+terraform workspace new test    # production for the production account
 terraform apply
 ```
 
 Note the `state_bucket` output. This stack's local state files are ignored by Git and only
-describe that one bucket.
+describe that one bucket. Each account gets its own workspace because the state stays on your
+machine: without one, the production run would find the test account's bucket in it and fail.
 
 ### 2. Create the certificates and read the DNS records
 
@@ -41,12 +51,15 @@ Certificates need DNS records before anything else can finish, so they come firs
 ```bash
 cd infra/environments/test
 terraform init -backend-config="bucket=<state_bucket>"
-terraform apply -target=module.environment.aws_acm_certificate.web -target=module.environment.aws_acm_certificate.origin -target=module.environment.aws_sesv2_email_identity.domain
+terraform apply -target=module.environment.aws_acm_certificate.web -target=module.environment.aws_acm_certificate.backend -target=module.environment.aws_sesv2_email_identity.domain
 terraform output first_dns_records
 ```
 
-Add those records to your DNS. None of them affect a site that's already live, including the old
-app. Terraform warns that a partial apply is unusual: that's expected for this one step.
+In PowerShell, put each `-target=...` in single quotes, or PowerShell splits it at the dots.
+
+Add those records to your DNS. None of them affect a site that's already live, including the
+current Vercel site. Terraform warns that a partial apply is unusual: that's expected for this one
+step.
 
 ### 3. Create everything else
 
@@ -56,9 +69,9 @@ terraform output dns_records
 terraform output github_variables
 ```
 
-Terraform waits here until AWS sees the certificate records. Then add the `origin` record. For
-test, add the `site` record too. **For production, leave `site` until launch day: adding it is
-what moves `app.pitchdex.ai` away from the old app.**
+Terraform waits here until AWS sees the certificate records. The VPC origin takes up to 15
+minutes more. For test, add the `dns_records` now. **For production, leave them until launch
+day (below): adding them is what moves `www.pitchdex.ai` and `pitchdex.ai` away from Vercel.**
 
 AWS emails `alert_email` a link to confirm alarm notifications.
 
@@ -98,6 +111,22 @@ Push to `main` for test, or run **Actions > Deploy** and choose an environment. 
 3. Runs `migrate` as a one-off container. If it fails, nothing else happens.
 4. Rolls out the API and worker, rolling back by itself if the new containers don't become healthy.
 5. Uploads the web app.
+
+## Launch day (production only)
+
+Until now `pitchdex.ai` and `www.pitchdex.ai` still point at Vercel, and the old app is still at
+`app.pitchdex.ai`. Do these in order, so the site is never down:
+
+1. Deploy production and try it on CloudFront's own `*.cloudfront.net` address, which
+   `terraform output dns_records` shows. Emails and the Unipile and Calendly sign-ins link to
+   `www.pitchdex.ai`, so try those after step 3.
+2. In Cloudflare, replace the Vercel records for `pitchdex.ai` and `www.pitchdex.ai` with the
+   `dns_records` CNAMEs, DNS only. Cloudflare allows a CNAME on the bare domain: it flattens it.
+3. Check `https://www.pitchdex.ai`, and that `https://pitchdex.ai` redirects there.
+4. In Vercel, remove both domains from the project, then delete the project.
+5. Turn off `app.pitchdex.ai`, which Cloudflare serves: remove its custom domain from the Worker or
+   Pages project, delete its DNS record, then delete the project. Its data is in Supabase, and
+   nothing here moves it.
 
 ## Loading investors
 

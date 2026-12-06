@@ -1,9 +1,13 @@
 # Containers sit in public subnets with their own addresses, so they can reach Unipile without
-# a NAT gateway (about $35 a month). Their firewall only lets the load balancer in. The database
-# sits in private subnets with no route to the internet at all.
+# a NAT gateway (about $35 a month). Their firewall only lets the load balancer in. The load
+# balancer and the database sit in private subnets with no route to the internet at all.
 
 data "aws_availability_zones" "available" {
   state = "available"
+
+  # CloudFront can't reach into this zone through a VPC origin. Zone IDs, unlike zone names, are
+  # the same in every account.
+  exclude_zone_ids = ["use1-az3"]
 }
 
 locals {
@@ -59,7 +63,7 @@ resource "aws_route_table_association" "public" {
   route_table_id = aws_route_table.public.id
 }
 
-# CloudFront's published addresses: nothing else can reach the load balancer.
+# CloudFront's published addresses, which its VPC origins connect from.
 data "aws_ec2_managed_prefix_list" "cloudfront" {
   name = "com.amazonaws.global.cloudfront.origin-facing"
 }
