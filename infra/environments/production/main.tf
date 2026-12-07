@@ -59,6 +59,8 @@ module "environment" {
   alert_email           = var.alert_email
   github_repository     = "Kevinehh@30808604/pitchdex@1438954461"
   uses_unipile          = true
+  # Turn on once the webhook's signing secret has a value (infra/README.md, "Unipile webhook").
+  unipile_webhook = false
 
   task_cpu          = 512
   task_memory       = 1024
@@ -89,4 +91,8 @@ output "imports_bucket" {
 
 output "unipile_api_key_secret" {
   value = module.environment.unipile_api_key_secret
+}
+
+output "unipile_webhook_secret" {
+  value = module.environment.unipile_webhook_secret
 }

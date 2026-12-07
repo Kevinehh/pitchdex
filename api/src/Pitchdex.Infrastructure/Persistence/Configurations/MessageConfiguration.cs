@@ -46,5 +46,9 @@ internal sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
 
         // Unread counts per conversation.
         builder.HasIndex(m => new { m.LeadId, m.Direction, m.ReadAt });
+
+        // The invitation check's question across every workspace: which accounts have requests pending?
+        builder.HasIndex(m => new { m.AccountId, m.SentAt }, "ix_messages_pending_invitations")
+            .HasFilter("kind = 'LinkedInInvitation' AND direction = 'Outbound' AND accepted_at IS NULL");
     }
 }

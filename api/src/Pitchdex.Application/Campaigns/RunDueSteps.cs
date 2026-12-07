@@ -23,17 +23,26 @@ public sealed record SequenceRunResult(int Sent, int Waiting, int Finished, int 
 /// Pacing: each account does at most one step per run, so a batch goes out spread over
 /// minutes rather than all at once, with a few random minutes added between steps.
 ///
-/// Runs in a single API instance for the MVP. With several instances, claim enrollments
-/// with FOR UPDATE SKIP LOCKED so two never take the same one.
+/// Safe with several containers running it: each run claims its batch first (see
+/// <see cref="IEnrollmentClaims"/>), so no two runs ever take the same enrollment, and the
+/// workers lock each workspace while they run it, so pacing and daily limits stay exact.
 /// </summary>
 public sealed class RunDueStepsHandler(
     IAppDbContext db,
+    IEnrollmentClaims claims,
     LeadMessenger messenger,
     WorkspaceContext workspace,
     TimeProvider clock,
     ILogger<RunDueStepsHandler> logger)
 {
     private const int BatchSize = 50;
+
+    /// <summary>
+    /// How long a claimed enrollment stays out of other runs' reach: far longer than a run takes
+    /// (it sends at most one step per account). Only a run that stopped part-way leaves any
+    /// claimed enrollment waiting this long.
+    /// </summary>
+    private static readonly TimeSpan ClaimHold = TimeSpan.FromMinutes(10);
 
     private string? calendlyUrl;
 
@@ -49,17 +58,15 @@ public sealed class RunDueStepsHandler(
     public async Task<SequenceRunResult> Handle(CancellationToken ct)
     {
         var now = clock.GetUtcNow();
-        var due = await db.Enrollments
-            .Where(e => e.Status == EnrollmentStatus.Active && e.NextRunAt != null && e.NextRunAt <= now)
-            .Where(e => db.Campaigns.Any(c => c.Id == e.CampaignId && c.Status == CampaignStatus.Active))
-            .OrderBy(e => e.NextRunAt)
-            .Take(BatchSize)
-            .ToListAsync(ct);
-
-        if (due.Count == 0)
+        var claimed = await claims.ClaimDueAsync(workspace.RequiredId, now, now + ClaimHold, BatchSize, ct);
+        if (claimed.Count == 0)
         {
             return new SequenceRunResult(0, 0, 0, 0, 0);
         }
+
+        // Every outcome below sets the enrollment's real next run, replacing the claim's hold.
+        var loaded = await db.Enrollments.Where(e => claimed.Contains(e.Id)).ToDictionaryAsync(e => e.Id, ct);
+        var due = claimed.Where(loaded.ContainsKey).Select(id => loaded[id]).ToList();
 
         var campaignIds = due.Select(e => e.CampaignId).Distinct().ToList();
         var campaigns = await db.Campaigns

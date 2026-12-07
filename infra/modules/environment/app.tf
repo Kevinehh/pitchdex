@@ -61,6 +61,9 @@ locals {
     var.uses_unipile ? {
       Messaging__UnipileApiKey = aws_secretsmanager_secret.unipile_api_key[0].arn
     } : {},
+    var.uses_unipile && var.unipile_webhook ? {
+      Messaging__UnipileWebhookSecret = aws_secretsmanager_secret.unipile_webhook_secret[0].arn
+    } : {},
   )
   key_parameter_path = "/${local.prefix}/data-protection"
 }

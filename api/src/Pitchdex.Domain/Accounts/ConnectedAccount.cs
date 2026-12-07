@@ -32,6 +32,12 @@ public sealed class ConnectedAccount : IHasTimestamps, IWorkspaceOwned
     /// <summary>When new messages were last pulled in. Empty until the first sync.</summary>
     public DateTimeOffset? LastSyncedAt { get; set; }
 
+    /// <summary>
+    /// When a LinkedIn account's connections were last read for accepted requests. Kept here,
+    /// not in a worker's memory, so several workers never check the same account twice over.
+    /// </summary>
+    public DateTimeOffset? InvitationsCheckedAt { get; set; }
+
     /// <summary>Connection requests a day. Only LinkedIn accounts send them.</summary>
     public int DailyInvitationLimit { get; set; } = SendingLimits.DefaultPerDay(MessageKind.LinkedInInvitation);
 

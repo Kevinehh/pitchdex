@@ -1,6 +1,7 @@
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 using Pitchdex.Application.Common;
+using Pitchdex.Application.Inbox;
 using Pitchdex.Application.Messaging;
 
 namespace Pitchdex.Application;
@@ -17,6 +18,7 @@ public static class DependencyInjection
         services.AddSingleton(TimeProvider.System);
 
         services.AddScoped<LeadMessenger>();
+        services.AddScoped<ReplyRecorder>();
         services.AddScoped<WorkspaceContext>();
 
         // Every use-case handler is registered by naming convention, so a new

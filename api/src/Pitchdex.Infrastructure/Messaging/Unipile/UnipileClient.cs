@@ -45,6 +45,14 @@ internal sealed class UnipileClient(HttpClient http)
         using var _ = await SendAsync(new HttpRequestMessage(HttpMethod.Delete, $"accounts/{Esc(accountId)}"), ct);
     }
 
+    /// <summary>One page of the application's webhook endpoints, each with its signing secret.</summary>
+    public Task<JsonDocument> ListWebhooksAsync(int offset, CancellationToken ct) =>
+        GetAsync($"webhooks/endpoints/?offset={offset}", ct);
+
+    /// <summary>A webhook endpoint for every account in the application, including ones connected later.</summary>
+    public Task<JsonDocument> CreateWebhookAsync(CreateWebhookRequest request, CancellationToken ct) =>
+        SendAsync(Post("webhooks/endpoints/", request), ct);
+
     /// <param name="idempotencyKey">Unipile's V2 documentation doesn't list this header, so a retry may not be protected by it.</param>
     public Task<JsonDocument> SendEmailAsync(
         string accountId,
@@ -131,6 +139,11 @@ internal sealed class UnipileClient(HttpClient http)
             {
                 throw new ProviderException("Couldn't reach Unipile. Try again in a minute.", ex);
             }
+            catch (TaskCanceledException ex) when (!ct.IsCancellationRequested)
+            {
+                // The client's own time limit, not a shutdown: retried like any other failed request.
+                throw new ProviderException("Unipile didn't answer in time. Try again in a minute.", ex);
+            }
 
             using (response)
             {
@@ -209,6 +222,13 @@ internal sealed record AuthLinkRequest(
     [property: JsonPropertyName("account_id")] string? AccountId,
     [property: JsonPropertyName("expires_on")] string ExpiresOn,
     [property: JsonPropertyName("redirect_uri")] string RedirectUri);
+
+/// <param name="AccountIds">Empty means every account, and accounts connected later join automatically.</param>
+internal sealed record CreateWebhookRequest(
+    [property: JsonPropertyName("url")] string Url,
+    [property: JsonPropertyName("trigger_events")] IReadOnlyList<string> TriggerEvents,
+    [property: JsonPropertyName("description")] string Description,
+    [property: JsonPropertyName("account_ids")] IReadOnlyList<string>? AccountIds = null);
 
 internal sealed record EmailAttendee(
     [property: JsonPropertyName("email")] string Email,

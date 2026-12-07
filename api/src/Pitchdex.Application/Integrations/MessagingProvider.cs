@@ -143,5 +143,15 @@ public interface IInboxProvider
         CancellationToken ct);
 }
 
+/// <summary>Something the provider reported on its own, through its webhook, about one account.</summary>
+/// <param name="AccountExternalId">The provider's id for the account.</param>
+public abstract record ProviderEvent(string AccountExternalId);
+
+/// <summary>A message arrived in the account, or was sent from it.</summary>
+public sealed record MessageArrived(string AccountExternalId, ProviderMessage Message) : ProviderEvent(AccountExternalId);
+
+/// <summary>The account lost access, got it back, or was removed at the provider.</summary>
+public sealed record AccountStatusChanged(string AccountExternalId, AccountStatus Status) : ProviderEvent(AccountExternalId);
+
 /// <summary>The provider refused or failed a request. The message is safe to show the founder.</summary>
 public sealed class ProviderException(string message, Exception? inner = null) : Exception(message, inner);

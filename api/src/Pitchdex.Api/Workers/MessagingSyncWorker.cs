@@ -1,88 +1,131 @@
 using Pitchdex.Application.Accounts;
+using Pitchdex.Application.Common;
 using Pitchdex.Application.Inbox;
 using Pitchdex.Application.Leads;
 using Pitchdex.Application.Meetings;
+using Pitchdex.Infrastructure.Messaging;
 
 namespace Pitchdex.Api.Workers;
 
 /// <summary>
-/// Every couple of minutes: refreshes every account's status (one provider call covers all
-/// workspaces), then pulls each workspace's new email replies into its Inbox, looks up a few
-/// leads' LinkedIn profiles and, every five minutes, reads new Calendly bookings. Every ten
-/// minutes it also checks for accepted connection requests, which costs LinkedIn calls, and
-/// every twenty it pulls LinkedIn replies. Runs inside the API for the MVP; it moves to the
-/// jobs service later. Once the app has a public address, Unipile webhooks can make this
-/// near-instant.
+/// Keeps accounts, replies, connection requests, Calendly bookings and LinkedIn profiles up to
+/// date. Each kind of work runs on its own timer, so a slow one never holds up the others,
+/// and visits only the workspaces that have that work due, several at once, with each
+/// workspace locked across every container.
+/// <para>
+/// With Unipile's webhook on, new messages and account changes arrive as they happen, and the
+/// checks here become a slow safety net for anything a webhook call missed. Without it (practice
+/// mode, or before the webhook is registered), they're how replies arrive, every few minutes.
+/// </para>
 /// </summary>
-public sealed class MessagingSyncWorker(IServiceScopeFactory scopes, ILogger<MessagingSyncWorker> logger)
+public sealed class MessagingSyncWorker(
+    IServiceScopeFactory scopes,
+    MessagingSettings messaging,
+    WorkerSettings settings,
+    ILogger<MessagingSyncWorker> logger)
     : BackgroundService
 {
-    private static readonly TimeSpan Interval = TimeSpan.FromMinutes(2);
-
-    /// <summary>Invitations are checked on every fifth round: every ten minutes.</summary>
-    private const int InvitationRounds = 5;
+    /// <summary>How often each timer looks for due work. What's due is decided per account or workspace.</summary>
+    private static readonly TimeSpan Tick = TimeSpan.FromMinutes(2);
 
     /// <summary>
-    /// LinkedIn replies are pulled on every tenth round: every twenty minutes. Unipile refused
-    /// the chat list after 100 requests in a day, and this leaves room for founders pressing
-    /// Check for replies.
+    /// Webhooks on: mailboxes every 30 minutes and LinkedIn every 2 hours, as a safety net.
+    /// Off: mailboxes every 2 minutes, LinkedIn every 20, since Unipile refused the LinkedIn chat
+    /// list after 100 requests in a day and founders pressing Check for replies need room too.
     /// </summary>
-    private const int LinkedInReplyRounds = 10;
+    private static readonly InboxSchedule WithWebhooks = new(Email: TimeSpan.FromMinutes(30), LinkedIn: TimeSpan.FromHours(2));
+    private static readonly InboxSchedule WithoutWebhooks = new(Email: TimeSpan.FromMinutes(2), LinkedIn: TimeSpan.FromMinutes(20));
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(Interval);
-        var round = 0;
-        do
-        {
-            try
-            {
-                await using (var scope = scopes.CreateAsyncScope())
+        var webhooks = messaging.UsesWebhooks;
+        var inbox = webhooks ? WithWebhooks : WithoutWebhooks;
+        var parallelism = settings.SyncParallelism;
+        logger.LogInformation(
+            webhooks
+                ? "Replies arrive by Unipile webhook; checking mailboxes every {Email} and LinkedIn every {LinkedIn} as a safety net"
+                : "Checking mailboxes for replies every {Email} and LinkedIn every {LinkedIn}",
+            inbox.Email,
+            inbox.LinkedIn);
+
+        return Task.WhenAll(
+            // Every account's status in one provider call for all workspaces.
+            WorkspaceScopes.RunGloballyEveryAsync(
+                webhooks ? TimeSpan.FromMinutes(30) : Tick,
+                BackgroundJob.Accounts,
+                scopes,
+                logger,
+                async (services, ct) => await services.GetRequiredService<SyncAccountsHandler>().Handle(ct),
+                stoppingToken),
+
+            WorkspaceScopes.RunEveryAsync(
+                Tick,
+                BackgroundJob.Inbox,
+                parallelism,
+                scopes,
+                logger,
+                (db, now, ct) => DueWorkspaces.WithInboxDueAsync(db, inbox, now, ct),
+                async (services, ct) =>
                 {
-                    await scope.ServiceProvider.GetRequiredService<SyncAccountsHandler>().Handle(stoppingToken);
-                }
+                    var result = await services.GetRequiredService<SyncInboxHandler>().HandleDue(inbox, ct);
+                    if (result.NewReplies > 0)
+                    {
+                        logger.LogInformation("Inbox sync stored {Count} new replies", result.NewReplies);
+                    }
+                },
+                stoppingToken),
 
-                var checkInvitations = round % InvitationRounds == 0;
-                var checkLinkedInReplies = round % LinkedInReplyRounds == 0;
-                await WorkspaceScopes.ForEachAsync(scopes, logger, async (services, ct) =>
+            // Costs LinkedIn calls, so each account is read at most every ten minutes, and only with requests pending.
+            WorkspaceScopes.RunEveryAsync(
+                Tick,
+                BackgroundJob.Invitations,
+                parallelism,
+                scopes,
+                logger,
+                DueWorkspaces.WithInvitationsDueAsync,
+                async (services, ct) =>
                 {
-                    var inbox = await services.GetRequiredService<SyncInboxHandler>().Handle(checkLinkedInReplies, ct);
-                    if (inbox.NewReplies > 0)
+                    var result = await services.GetRequiredService<SyncInvitationsHandler>().HandleDue(ct);
+                    if (result.Accepted > 0)
                     {
-                        logger.LogInformation("Inbox sync stored {Count} new replies", inbox.NewReplies);
+                        logger.LogInformation("{Count} connection requests were accepted", result.Accepted);
                     }
+                },
+                stoppingToken),
 
-                    // Every round, so a newly added lead shows their profile within a couple of minutes.
-                    var profiles = await services.GetRequiredService<RefreshLinkedInProfilesHandler>().Handle(ct);
-                    if (profiles.Refreshed + profiles.Failed > 0)
+            WorkspaceScopes.RunEveryAsync(
+                Tick,
+                BackgroundJob.Calendly,
+                parallelism,
+                scopes,
+                logger,
+                DueWorkspaces.WithCalendlyDueAsync,
+                async (services, ct) =>
+                {
+                    var result = await services.GetRequiredService<SyncCalendlyMeetingsHandler>().Handle(force: false, ct);
+                    if (result.Booked + result.Canceled > 0)
                     {
-                        logger.LogInformation("Looked up {Refreshed} LinkedIn profiles ({Failed} failed)", profiles.Refreshed, profiles.Failed);
+                        logger.LogInformation("Calendly: {Booked} meetings booked, {Canceled} canceled", result.Booked, result.Canceled);
                     }
+                },
+                stoppingToken),
 
-                    var meetings = await services.GetRequiredService<SyncCalendlyMeetingsHandler>().Handle(force: false, ct);
-                    if (meetings.Booked + meetings.Canceled > 0)
+            // Every tick, so a newly added lead shows their profile within a couple of minutes.
+            WorkspaceScopes.RunEveryAsync(
+                Tick,
+                BackgroundJob.Profiles,
+                parallelism,
+                scopes,
+                logger,
+                (db, _, ct) => DueWorkspaces.WithLinkedInAsync(db, ct),
+                async (services, ct) =>
+                {
+                    var result = await services.GetRequiredService<RefreshLinkedInProfilesHandler>().Handle(ct);
+                    if (result.Refreshed + result.Failed > 0)
                     {
-                        logger.LogInformation("Calendly: {Booked} meetings booked, {Canceled} canceled", meetings.Booked, meetings.Canceled);
+                        logger.LogInformation("Looked up {Refreshed} LinkedIn profiles ({Failed} failed)", result.Refreshed, result.Failed);
                     }
-
-                    if (checkInvitations)
-                    {
-                        var invitations = await services.GetRequiredService<SyncInvitationsHandler>().Handle(ct);
-                        if (invitations.Accepted > 0)
-                        {
-                            logger.LogInformation("{Count} connection requests were accepted", invitations.Accepted);
-                        }
-                    }
-                }, stoppingToken);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                // A failed round is retried on the next tick rather than stopping the worker.
-                logger.LogWarning(ex, "Messaging sync failed");
-            }
-
-            round++;
-        }
-        while (await timer.WaitForNextTickAsync(stoppingToken));
+                },
+                stoppingToken));
     }
 }

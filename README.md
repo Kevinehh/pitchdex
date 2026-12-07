@@ -62,11 +62,21 @@ Restart the API. Its log should now say `Messaging: Unipile at …`.
 `/api/integrations/unipile/connected`, and their session says which workspace the account
 joins. No tunnel is needed locally.
 
-**How replies arrive.** A background job checks email accounts for new messages every 2
-minutes and LinkedIn accounts every 20, because Unipile limits LinkedIn requests. The Inbox's
-**Check for replies** button checks all of them on demand. Only messages from leads are
-stored; the rest of a founder's mailbox is ignored. Once the app has a public address, Unipile
-webhooks can replace the polling.
+**How replies arrive.** In production, Unipile's webhook calls
+`/api/integrations/unipile/webhook` within seconds of a new email or LinkedIn message, and when an
+account loses or regains access. Each call is checked against Unipile's signature. The webhook
+stays off until `Messaging:UnipileWebhookSecret` is set (see [infra/README.md](infra/README.md)).
+Without the secret, as in practice mode and locally, a background job checks mailboxes every 2
+minutes and LinkedIn every 20, because Unipile limits LinkedIn requests. With the webhook on, those
+checks still run as a safety net, every 30 minutes for mailboxes and every 2 hours for LinkedIn.
+The Inbox's **Check for replies** button checks every account on demand. Only messages from
+leads are stored; the rest of a founder's mailbox is ignored.
+
+**Background work.** The workers find due work with one query across every workspace, then
+work through only those workspaces, several at once (`Workers:SequenceParallelism`,
+`Workers:SyncParallelism`). Each workspace's work of one kind is locked in Postgres, and the
+sequence engine claims each due step before doing it, so running more than one worker never
+sends anything twice.
 
 ## Deploying
 
