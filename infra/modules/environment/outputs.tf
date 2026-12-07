@@ -47,3 +47,8 @@ output "unipile_api_key_secret" {
   description = "The secret to put the Unipile key in. Empty in practice mode."
   value       = var.uses_unipile ? aws_secretsmanager_secret.unipile_api_key[0].name : null
 }
+
+output "unipile_webhook_secret" {
+  description = "The secret to put the Unipile webhook's signing secret in. Empty in practice mode."
+  value       = var.uses_unipile ? aws_secretsmanager_secret.unipile_webhook_secret[0].name : null
+}

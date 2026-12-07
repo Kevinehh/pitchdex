@@ -129,6 +129,40 @@ Until now `pitchdex.ai` and `www.pitchdex.ai` still point at Vercel, and the old
    Delete both records in Cloudflare, then stop the servers. Its data is in Supabase, and nothing
    here moves it.
 
+## Unipile webhook (production only)
+
+Unipile calls `https://www.pitchdex.ai/api/integrations/unipile/webhook` with new emails, new
+LinkedIn messages and account status changes for every connected account. Without it, replies
+arrive only through the background check, every 2 minutes for mailboxes and every 20 for
+LinkedIn. Use the public `www` address: `backend.pitchdex.ai` has no public DNS record, and the
+bare `pitchdex.ai` redirects, which a webhook doesn't follow.
+
+Do these in order, once, after a deploy that includes the webhook endpoint:
+
+1. Create the box for the secret: `terraform apply` (it adds `unipile-webhook-secret`, still
+   empty, and changes nothing that's running).
+2. Register the webhook from a terminal you trust, with the production Unipile key. Don't run it
+   as an ECS task: it prints the signing secret, and a task's output goes to CloudWatch.
+
+   ```bash
+   cd api
+   export Messaging__UnipileApiKey="$(aws secretsmanager get-secret-value --secret-id pitchdex-production/unipile-api-key --query SecretString --output text)"
+   dotnet run --project src/Pitchdex.Api -- register-webhook https://www.pitchdex.ai/api/integrations/unipile/webhook
+   unset Messaging__UnipileApiKey
+   ```
+
+   It registers one endpoint for every account (accounts connected later are included), or keeps
+   the one already registered for that address, and prints its id and signing secret.
+3. Store the secret: `aws secretsmanager put-secret-value --secret-id "$(terraform output -raw unipile_webhook_secret)" --secret-string "<secret>"`.
+4. Set `unipile_webhook = true` in `environments/production/main.tf`, `terraform apply`, then
+   run the Deploy workflow. The API's log then says replies arrive by webhook.
+5. Check it: in Unipile's dashboard, the webhook's delivery log should show 200 answers. A reply
+   to a campaign email should show in the Inbox within seconds.
+
+To turn it off, set `unipile_webhook = false`, apply and deploy: the endpoint answers 404, and
+the background check goes back to every 2 and 20 minutes. Delete the endpoint in Unipile's
+dashboard too, or it keeps calling.
+
 ## Loading investors
 
 Explore is empty until investors are imported, and the survey skips its round, industry and
@@ -154,8 +188,11 @@ production. Uploaded files are deleted automatically after 30 days.
 - **Secrets** live in Secrets Manager, and the encryption keys for cookies and saved tokens in
   Parameter Store. Losing the Parameter Store keys signs everyone out and makes saved Calendly
   tokens unreadable, so don't delete `/pitchdex-<environment>/data-protection`.
-- **Only one worker may run.** Its service stops the old container before starting a new one, so
-  sending pauses briefly during a deploy.
+- **More than one worker is safe.** Each workspace's background work is locked in Postgres, and
+  each due campaign step is claimed before it's sent, so two workers never send the same step.
+  The worker service still stops the old container before starting a new one, so sending pauses
+  briefly during a deploy. Overlapping them, or running a second worker, is safe only once every
+  running container has this locking.
 - **Migrations run while the old version is still up.** Old code briefly runs against the new
   database, so a migration that renames or drops a column can cause errors until the rollout ends.
 - **Local development is unchanged.** None of this applies when `ASPNETCORE_ENVIRONMENT` is

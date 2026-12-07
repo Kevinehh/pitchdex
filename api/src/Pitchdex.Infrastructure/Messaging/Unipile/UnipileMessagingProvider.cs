@@ -18,8 +18,12 @@ internal sealed class UnipileMessagingProvider(UnipileClient unipile, MessagingS
     /// <summary>How many pages one sync reads per account, so a huge backlog can't stall the others.</summary>
     private const int MaxPagesPerSync = 5;
 
-    /// <summary>A safety stop for reading the account list, which is otherwise read to the end.</summary>
-    private const int MaxAccountPages = 100;
+    /// <summary>
+    /// A safety stop for reading the account list, which is otherwise read to the end: 100,000
+    /// accounts. Reaching it fails the read rather than returning part of the list, because an
+    /// account missing from the list is marked Disconnected.
+    /// </summary>
+    private const int MaxAccountPages = 1000;
 
     public async Task<Uri> CreateConnectLinkAsync(AccountChannel channel, CancellationToken ct)
     {
@@ -52,11 +56,11 @@ internal sealed class UnipileMessagingProvider(UnipileClient unipile, MessagingS
 
             if (items.Count == 0 || !response.RootElement.Flag("has_more"))
             {
-                break;
+                return results;
             }
         }
 
-        return results;
+        throw new ProviderException($"Unipile's account list is longer than {MaxAccountPages} pages, so it wasn't read to the end.");
     }
 
     public async Task<ProviderAccount?> GetAccountAsync(string externalId, CancellationToken ct)
@@ -248,7 +252,7 @@ internal sealed class UnipileMessagingProvider(UnipileClient unipile, MessagingS
         for (var read = 0; read < MaxPagesPerSync && page is { } current; read++)
         {
             using var response = await unipile.ListEmailsAsync(account.ExternalId, since, current, ct);
-            results.AddRange(response.Items().Select(item => ToEmail(item, account)).OfType<ProviderMessage>());
+            results.AddRange(response.Items().Select(item => ToEmail(item, account.Address)).OfType<ProviderMessage>());
             page = response.Cursor() is { } cursor ? new ListPage(cursor) : null;
         }
 
@@ -290,7 +294,9 @@ internal sealed class UnipileMessagingProvider(UnipileClient unipile, MessagingS
         return results;
     }
 
-    private static ProviderMessage? ToEmail(JsonElement item, ConnectedAccount account)
+    /// <summary>An email from Unipile, as its list or its webhook gives it.</summary>
+    /// <param name="accountAddress">The mailbox's own address, which marks mail the founder sent. The webhook doesn't know it.</param>
+    internal static ProviderMessage? ToEmail(JsonElement item, string? accountAddress)
     {
         var id = item.Str("id");
         if (id is null)
@@ -303,7 +309,7 @@ internal sealed class UnipileMessagingProvider(UnipileClient unipile, MessagingS
             id,
             item.Str("thread_id"),
             MessageKind.Email,
-            SentByAccount: from is not null && string.Equals(from, account.Address, StringComparison.OrdinalIgnoreCase),
+            SentByAccount: from is not null && string.Equals(from, accountAddress, StringComparison.OrdinalIgnoreCase),
             item.Str("subject"),
             item.Str("body_plain") is { Length: > 0 } plain ? plain : item.Str("body") ?? "",
             from,
@@ -311,7 +317,7 @@ internal sealed class UnipileMessagingProvider(UnipileClient unipile, MessagingS
     }
 
     /// <summary>LinkedIn's own notices, such as a reaction, also come through as messages. They aren't replies.</summary>
-    private static ProviderMessage? ToLinkedInMessage(JsonElement item)
+    internal static ProviderMessage? ToLinkedInMessage(JsonElement item)
     {
         var id = item.Str("id");
         if (id is null || item.Flag("is_event") || item.Flag("is_deleted"))

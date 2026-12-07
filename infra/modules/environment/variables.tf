@@ -54,6 +54,16 @@ variable "uses_unipile" {
   default     = false
 }
 
+variable "unipile_webhook" {
+  description = <<-EOT
+    Whether the containers get the Unipile webhook's signing secret, which turns the webhook on.
+    Turn it on only once that secret has a value: ECS can't start a container whose secret is
+    empty, so a deploy before then would fail.
+  EOT
+  type        = bool
+  default     = false
+}
+
 variable "github_repository" {
   description = <<-EOT
     The repository allowed to deploy here, exactly as GitHub names it in its sign-in tokens. With

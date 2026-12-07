@@ -30,6 +30,9 @@ public static class DependencyInjection
         });
 
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());
+        services.AddScoped<PostgresBackgroundWork>();
+        services.AddScoped<IWorkLocks>(sp => sp.GetRequiredService<PostgresBackgroundWork>());
+        services.AddScoped<IEnrollmentClaims>(sp => sp.GetRequiredService<PostgresBackgroundWork>());
 
         AddMessaging(services, messaging);
         AddCalendly(services);
@@ -55,8 +58,12 @@ public static class DependencyInjection
     {
         services.AddSingleton(messaging);
 
+        // Always there, so the webhook endpoint can answer Not Found when webhooks are off.
+        services.AddSingleton<UnipileWebhook>();
+
         if (messaging.UsesUnipile)
         {
+            services.AddScoped(sp => new UnipileWebhookRegistration(sp.GetRequiredService<UnipileClient>()));
             services.AddHttpClient<UnipileClient>(http =>
             {
                 http.BaseAddress = new Uri($"{messaging.UnipileApiUrl.TrimEnd('/')}/v2/");

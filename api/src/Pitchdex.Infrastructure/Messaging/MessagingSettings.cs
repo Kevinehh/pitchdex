@@ -23,6 +23,15 @@ public sealed record MessagingSettings
     public bool UsesUnipile => !string.IsNullOrWhiteSpace(UnipileApiKey);
 
     /// <summary>
+    /// The signing secret of the webhook Unipile calls with new messages and account changes,
+    /// which the register-webhook command prints. Keep it with the key, never in appsettings.
+    /// Without it the webhook is off, and replies arrive by checking every few minutes instead.
+    /// </summary>
+    public string? UnipileWebhookSecret { get; init; }
+
+    public bool UsesWebhooks => UsesUnipile && !string.IsNullOrWhiteSpace(UnipileWebhookSecret);
+
+    /// <summary>
     /// Where Unipile's sign-in page sends the founder's browser, which is how a new account
     /// reaches Pitchdex. Through the web app's address, so the sign-in cookie comes along.
     /// </summary>

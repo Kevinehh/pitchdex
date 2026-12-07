@@ -32,7 +32,7 @@ public sealed class SyncCalendlyMeetingsHandler(
     TimeProvider clock)
 {
     /// <summary>The worker runs every couple of minutes; Calendly is checked at most this often.</summary>
-    private static readonly TimeSpan Interval = TimeSpan.FromMinutes(5);
+    public static readonly TimeSpan Interval = TimeSpan.FromMinutes(5);
 
     /// <summary>How far back the first check looks, so calls already booked are found.</summary>
     private static readonly TimeSpan FirstLookBack = TimeSpan.FromDays(30);

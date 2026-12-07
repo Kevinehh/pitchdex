@@ -230,6 +230,10 @@ namespace Pitchdex.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("external_id");
 
+                    b.Property<DateTimeOffset?>("InvitationsCheckedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("invitations_checked_at");
+
                     b.Property<DateTimeOffset?>("LastSyncedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_synced_at");
@@ -951,6 +955,10 @@ namespace Pitchdex.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("LeadId", "Direction", "ReadAt")
                         .HasDatabaseName("ix_messages_lead_id_direction_read_at");
+
+                    b.HasIndex(new[] { "AccountId", "SentAt" }, "ix_messages_pending_invitations")
+                        .HasDatabaseName("ix_messages_account_id_sent_at")
+                        .HasFilter("kind = 'LinkedInInvitation' AND direction = 'Outbound' AND accepted_at IS NULL");
 
                     b.ToTable("messages", (string)null);
                 });

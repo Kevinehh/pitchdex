@@ -41,7 +41,7 @@ internal static class JsonElementExtensions
     public static string? Cursor(this JsonDocument document) => document.RootElement.Str("next_cursor");
 
     /// <summary>The value at a path of nested fields, or empty when any step is missing.</summary>
-    private static JsonElement? At(this JsonElement element, string[] path)
+    public static JsonElement? At(this JsonElement element, params string[] path)
     {
         var current = element;
         foreach (var name in path)

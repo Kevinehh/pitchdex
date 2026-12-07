@@ -49,9 +49,12 @@ if (proxyHops > 0)
     builder.Services.AddProxySupport(proxyHops);
 }
 
-// Background sending and syncing. Only one instance should run them, so extra API instances
-// (a second server, or a local test copy) set Workers:Enabled to false.
-if (builder.Configuration.GetValue("Workers:Enabled", defaultValue: true))
+// Background sending and syncing. Safe in several containers at once (each workspace's work is
+// locked in the database), but production keeps it in the worker container, so the API
+// containers set Workers:Enabled to false.
+var workers = builder.Configuration.GetSection(WorkerSettings.Section).Get<WorkerSettings>() ?? new WorkerSettings();
+builder.Services.AddSingleton(workers);
+if (workers.Enabled)
 {
     builder.Services.AddHostedService<MessagingSyncWorker>();
     builder.Services.AddHostedService<SequenceWorker>();

@@ -1,11 +1,9 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Pitchdex.Application.Common;
 using Pitchdex.Application.Integrations;
 using Pitchdex.Domain.Accounts;
-using Pitchdex.Domain.Campaigns;
-using Pitchdex.Domain.Leads;
-using Pitchdex.Domain.Messages;
 
 namespace Pitchdex.Application.Inbox;
 
@@ -18,19 +16,39 @@ public sealed record InboxSyncResult(
     int AcceptedInvitations = 0);
 
 /// <summary>
-/// Pulls new incoming messages from every connected account and stores the ones from
-/// leads. Everything else in a founder's mailbox is ignored and never stored. A reply
-/// moves the lead to Replied. Runs in the background, and when the founder presses Refresh.
+/// How often the background check reads each kind of account. LinkedIn is read far less often:
+/// its chat list allows only about 100 requests a day per account.
+/// </summary>
+public sealed record InboxSchedule(TimeSpan Email, TimeSpan LinkedIn)
+{
+    /// <summary>Connected accounts whose last check is older than their channel's interval.</summary>
+    public Expression<Func<ConnectedAccount, bool>> DueAt(DateTimeOffset now)
+    {
+        var email = now - Email;
+        var linkedIn = now - LinkedIn;
+        return a => a.Status == AccountStatus.Connected &&
+            (a.LastSyncedAt == null ||
+                (a.Channel == AccountChannel.LinkedIn ? a.LastSyncedAt < linkedIn : a.LastSyncedAt < email));
+    }
+}
+
+/// <summary>
+/// Pulls new incoming messages from connected accounts and stores the ones from leads, through
+/// <see cref="ReplyRecorder"/>. With Unipile's webhook on, replies arrive as they happen and this
+/// is the safety net for anything a webhook call missed; without it, this is how replies arrive.
+/// Runs in the background, and when the founder presses Check for replies.
 /// </summary>
 public sealed class SyncInboxHandler(
     IAppDbContext db,
     IInboxProvider inbox,
+    ReplyRecorder replies,
     TimeProvider clock,
     ILogger<SyncInboxHandler> logger)
 {
     /// <summary>How far back the first sync of a new account looks.</summary>
     private static readonly TimeSpan FirstSyncWindow = TimeSpan.FromDays(14);
 
+    /// <summary>Every connected account in the workspace: the founder asked to check now.</summary>
     /// <param name="includeLinkedIn">False leaves out LinkedIn accounts, whose checks use up a much smaller request allowance.</param>
     public async Task<InboxSyncResult> Handle(bool includeLinkedIn, CancellationToken ct)
     {
@@ -38,6 +56,21 @@ public sealed class SyncInboxHandler(
             .Where(a => a.Status == AccountStatus.Connected && (includeLinkedIn || a.Channel != AccountChannel.LinkedIn))
             .ToListAsync(ct);
 
+        return await SyncAsync(accounts, ct);
+    }
+
+    /// <summary>
+    /// The background check: only the workspace's accounts not read for a while. A check the
+    /// founder just made by hand counts, so it isn't repeated straight away.
+    /// </summary>
+    public async Task<InboxSyncResult> HandleDue(InboxSchedule schedule, CancellationToken ct)
+    {
+        var accounts = await db.ConnectedAccounts.Where(schedule.DueAt(clock.GetUtcNow())).ToListAsync(ct);
+        return await SyncAsync(accounts, ct);
+    }
+
+    private async Task<InboxSyncResult> SyncAsync(List<ConnectedAccount> accounts, CancellationToken ct)
+    {
         var newReplies = 0;
         var failedAccounts = new List<string>();
         foreach (var account in accounts)
@@ -56,102 +89,11 @@ public sealed class SyncInboxHandler(
                 continue;
             }
 
-            newReplies += await StoreRepliesAsync(account, fetched, ct);
+            newReplies += await replies.RecordAsync(account, fetched, ct);
             account.LastSyncedAt = startedAt;
             await db.SaveChangesAsync(ct);
         }
 
         return new InboxSyncResult(accounts.Count, newReplies, failedAccounts);
-    }
-
-    private async Task<int> StoreRepliesAsync(ConnectedAccount account, IReadOnlyList<ProviderMessage> fetched, CancellationToken ct)
-    {
-        // Messages the founder sent are recorded when Pitchdex sends them, so only incoming ones are needed.
-        var incoming = fetched.Where(m => !m.SentByAccount).ToList();
-        if (incoming.Count == 0)
-        {
-            return 0;
-        }
-
-        var externalIds = incoming.Select(m => m.ExternalId).ToList();
-        var alreadyStored = (await db.Messages
-                .Where(m => m.AccountId == account.Id && m.ExternalId != null && externalIds.Contains(m.ExternalId))
-                .Select(m => m.ExternalId!)
-                .ToListAsync(ct))
-            .ToHashSet();
-
-        var stored = 0;
-        foreach (var item in incoming.Where(m => !alreadyStored.Contains(m.ExternalId)))
-        {
-            var lead = await FindLeadAsync(item, ct);
-            if (lead is null)
-            {
-                continue;
-            }
-
-            db.Messages.Add(new Message
-            {
-                AccountId = account.Id,
-                LeadId = lead.Id,
-                Kind = item.Kind,
-                Direction = MessageDirection.Inbound,
-                ExternalId = item.ExternalId,
-                ThreadId = item.ThreadId,
-                Subject = item.Subject,
-                Body = item.Body,
-                CounterpartIdentifier = item.CounterpartIdentifier,
-                SentAt = item.SentAt,
-            });
-
-            if (lead.Status is LeadStatus.New or LeadStatus.Contacted)
-            {
-                lead.Status = LeadStatus.Replied;
-            }
-
-            // A new reply brings an archived conversation back to the Inbox.
-            lead.ArchivedAt = null;
-
-            // A reply on any channel stops every sequence the lead is in, in every campaign.
-            var running = await db.Enrollments
-                .Where(e => e.LeadId == lead.Id && e.Status == EnrollmentStatus.Active)
-                .ToListAsync(ct);
-            foreach (var enrollment in running)
-            {
-                enrollment.Finish(
-                    EnrollmentStatus.Replied,
-                    item.Kind == MessageKind.Email ? "Replied by email." : "Replied on LinkedIn.");
-            }
-
-            stored++;
-        }
-
-        return stored;
-    }
-
-    /// <summary>The lead behind a message: same thread as an earlier message, or same email or LinkedIn profile.</summary>
-    private async Task<Lead?> FindLeadAsync(ProviderMessage item, CancellationToken ct)
-    {
-        if (item.ThreadId is not null)
-        {
-            var leadId = await db.Messages
-                .Where(m => m.ThreadId == item.ThreadId && m.LeadId != null)
-                .Select(m => m.LeadId)
-                .FirstOrDefaultAsync(ct);
-
-            if (leadId is not null)
-            {
-                return await db.Leads.FirstOrDefaultAsync(l => l.Id == leadId, ct);
-            }
-        }
-
-        if (string.IsNullOrWhiteSpace(item.CounterpartIdentifier))
-        {
-            return null;
-        }
-
-        var identifier = item.CounterpartIdentifier.Trim();
-        return item.Kind == MessageKind.Email
-            ? await db.Leads.FirstOrDefaultAsync(l => l.Email.ToLower() == identifier.ToLower(), ct)
-            : await db.Leads.FirstOrDefaultAsync(l => l.LinkedInProviderId == identifier, ct);
     }
 }

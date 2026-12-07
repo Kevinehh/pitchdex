@@ -18,3 +18,11 @@ resource "aws_secretsmanager_secret" "unipile_api_key" {
   name                    = "${local.prefix}/unipile-api-key"
   recovery_window_in_days = 7
 }
+
+# The signing secret of the webhook Unipile calls with new messages and account changes. Unipile
+# makes it when the webhook is registered (see infra/README.md); it goes in with the AWS CLI too.
+resource "aws_secretsmanager_secret" "unipile_webhook_secret" {
+  count                   = var.uses_unipile ? 1 : 0
+  name                    = "${local.prefix}/unipile-webhook-secret"
+  recovery_window_in_days = 7
+}
