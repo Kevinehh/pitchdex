@@ -18,6 +18,9 @@ internal sealed class UnipileClient(HttpClient http)
     /// <summary>Accepts a public identifier as well as a system id, and has the profile sections Pitchdex reads.</summary>
     private const string LinkedInClassic = "variant=linkedin_classic";
 
+    /// <summary>Where new LinkedIn chats start (https://developer.unipile.com/v2.0/docs/linkedin-send-messages).</summary>
+    private const string LinkedInClassicInbox = "CLASSIC_PRIMARY";
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
@@ -81,9 +84,13 @@ internal sealed class UnipileClient(HttpClient http)
         using var _ = await SendAsync(Post($"{Esc(accountId)}/users/me/relation-requests", new RelationRequest(userId, note)), ct);
     }
 
-    /// <summary>Messages a LinkedIn user, starting the chat if there isn't one yet.</summary>
+    /// <summary>
+    /// Messages a LinkedIn user, starting the chat if there isn't one yet. LinkedIn has several
+    /// inboxes (classic, Sales Navigator, Recruiter), so Unipile refuses its plain chats/send and
+    /// wants the inbox named. The classic primary inbox is the one ordinary messages start from.
+    /// </summary>
     public Task<JsonDocument> StartChatAsync(string accountId, string userId, string text, CancellationToken ct) =>
-        SendAsync(Post($"{Esc(accountId)}/chats/send", new StartChatRequest(userId, text)), ct);
+        SendAsync(Post($"{Esc(accountId)}/inboxes/{LinkedInClassicInbox}/chats/send", new StartChatRequest(userId, text)), ct);
 
     public Task<JsonDocument> ListEmailsAsync(string accountId, DateTimeOffset after, ListPage page, CancellationToken ct) =>
         GetAsync($"{Esc(accountId)}/emails?{page.Query($"limit={PageSize}&after={Timestamp(after)}")}", ct);
