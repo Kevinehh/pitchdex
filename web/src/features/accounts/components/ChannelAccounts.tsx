@@ -12,6 +12,7 @@ import {
 import type { Account, AccountChannel } from "../types"
 import styles from "./ChannelAccounts.module.css"
 import { ConnectLinkedInDialog } from "./ConnectLinkedInDialog"
+import { DisconnectAccountDialog } from "./DisconnectAccountDialog"
 
 const emptyText: Record<AccountChannel, string> = {
   Email: "No mailbox connected yet. Connect a Google or Microsoft mailbox.",
@@ -116,6 +117,7 @@ function AccountRow({ account }: { account: Account }) {
         </>
       )}
       {account.status === "Disconnected" && <Badge variant="secondary">Disconnected</Badge>}
+      <DisconnectAccountDialog account={account} />
     </PanelRow>
   )
 }

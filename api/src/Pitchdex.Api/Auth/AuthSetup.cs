@@ -86,6 +86,7 @@ public static class AuthSetup
         });
 
         services.AddScoped<WorkspaceMiddleware>();
+        services.AddScoped<UserDeletion>();
         services.AddValidatorsFromAssemblyContaining<SignUpValidator>();
 
         return services;

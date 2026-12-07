@@ -82,6 +82,22 @@ export function useSignOut() {
   })
 }
 
+/**
+ * Deletes the founder's login for good, with their workspace unless teammates share it. The
+ * server signs them out; the app then reloads on the front page, so nothing cached survives and
+ * the open page can't refetch its data and be sent to sign in.
+ */
+export function useDeleteAccount() {
+  return useMutation({
+    mutationFn: (email: string) =>
+      succeed(api.POST("/api/auth/delete-account", { body: { email } })),
+    onSuccess: () => {
+      forgetSavedSession()
+      window.location.replace("/")
+    },
+  })
+}
+
 export function useUpdateProfile() {
   const queryClient = useQueryClient()
   return useMutation({

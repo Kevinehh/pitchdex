@@ -43,6 +43,20 @@ public sealed class AccountsController : ControllerBase
         CancellationToken ct) =>
         handler.Handle(id, command, ct);
 
+    /// <summary>
+    /// Unlinks the account at the provider and removes it, with its messages. Campaigns that
+    /// sent from it wait until another account is chosen.
+    /// </summary>
+    [HttpDelete("{id:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status502BadGateway)]
+    public async Task<IActionResult> Disconnect(Guid id, [FromServices] DisconnectAccountHandler handler, CancellationToken ct)
+    {
+        await handler.Handle(id, ct);
+        return NoContent();
+    }
+
     /// <summary>Refreshes the list from the provider. Called after signing in, and by Refresh.</summary>
     [HttpPost("sync")]
     [ProducesResponseType<IReadOnlyList<AccountDto>>(StatusCodes.Status200OK)]

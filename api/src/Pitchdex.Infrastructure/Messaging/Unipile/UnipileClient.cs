@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -40,9 +41,10 @@ internal sealed class UnipileClient(HttpClient http)
     public Task<JsonDocument> GetAccountAsync(string accountId, CancellationToken ct) =>
         GetAsync($"accounts/{Esc(accountId)}", ct);
 
+    /// <summary>Unlinks an account. One Unipile no longer has is already unlinked, so a 404 counts as done.</summary>
     public async Task DeleteAccountAsync(string accountId, CancellationToken ct)
     {
-        using var _ = await SendAsync(new HttpRequestMessage(HttpMethod.Delete, $"accounts/{Esc(accountId)}"), ct);
+        using var _ = await SendAsync(new HttpRequestMessage(HttpMethod.Delete, $"accounts/{Esc(accountId)}"), ct, notFoundIsEmpty: true);
     }
 
     /// <param name="idempotencyKey">Unipile's V2 documentation doesn't list this header, so a retry may not be protected by it.</param>
@@ -118,7 +120,8 @@ internal sealed class UnipileClient(HttpClient http)
         SendAsync(new HttpRequestMessage(HttpMethod.Get, path), ct);
 
     /// <summary>Sends a request and returns the JSON body, or throws a ProviderException with Unipile's reason.</summary>
-    private async Task<JsonDocument> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    /// <param name="notFoundIsEmpty">Answer a 404 with an empty body instead of throwing.</param>
+    private async Task<JsonDocument> SendAsync(HttpRequestMessage request, CancellationToken ct, bool notFoundIsEmpty = false)
     {
         using (request)
         {
@@ -134,6 +137,11 @@ internal sealed class UnipileClient(HttpClient http)
 
             using (response)
             {
+                if (notFoundIsEmpty && response.StatusCode == HttpStatusCode.NotFound)
+                {
+                    return JsonDocument.Parse("{}");
+                }
+
                 var text = await response.Content.ReadAsStringAsync(ct);
                 if (!response.IsSuccessStatusCode)
                 {

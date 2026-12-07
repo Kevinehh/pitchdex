@@ -39,7 +39,10 @@ public interface IAccountProvider
     /// <summary>One account, or empty if the provider doesn't have it.</summary>
     Task<ProviderAccount?> GetAccountAsync(string externalId, CancellationToken ct);
 
-    /// <summary>Unlinks an account at the provider, so it stops syncing and stops being billed.</summary>
+    /// <summary>
+    /// Unlinks an account at the provider, so it stops syncing and stops being billed. An account
+    /// the provider doesn't have is already unlinked, so that counts as done.
+    /// </summary>
     Task RemoveAccountAsync(string externalId, CancellationToken ct);
 }
 
