@@ -1,7 +1,7 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { ApiError, api, succeed, unwrap } from "@/lib/api/client"
+import { ApiError, api, sendToSignIn, succeed, unwrap } from "@/lib/api/client"
 import { queryKeys } from "@/lib/api/queryKeys"
-import { rememberSignedIn } from "../signedInHint"
+import { forgetSavedSession, readSavedSession } from "../savedSession"
 import type {
   ChangePasswordInput,
   ResetPasswordInput,
@@ -12,28 +12,31 @@ import type {
 } from "../types"
 
 /**
- * Who is signed in. Fails with a 401 when nobody is, which the route loaders act on. Each answer
- * also updates the hint the front page reads.
+ * Who is signed in. Fails with a 401 when nobody is, which the route loaders act on. Starts from
+ * the session saved on this device, if there is one, and checks it with the server straight away.
  */
 export const sessionQuery = queryOptions({
   queryKey: queryKeys.session,
   queryFn: async ({ signal }) => {
     try {
-      const session = await unwrap(api.GET("/api/auth/session", { signal }))
-      rememberSignedIn(true)
-      return session
+      return await unwrap(api.GET("/api/auth/session", { signal }))
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401) {
-        rememberSignedIn(false)
+      // Signed out on the server, by expiry or from another browser. If the app went by the saved
+      // copy, it is showing signed-in pages, so the founder goes to sign in.
+      if (error instanceof ApiError && error.status === 401 && forgetSavedSession()) {
+        sendToSignIn()
       }
       throw error
     }
   },
+  initialData: readSavedSession,
+  // The saved copy counts as out of date, so it is checked with the server as soon as it's used.
+  initialDataUpdatedAt: 0,
   staleTime: 5 * 60_000,
   retry: false,
 })
 
-/** The signed-in founder. Protected pages only render once the loader has fetched it. */
+/** The signed-in founder. Protected pages only render once the loader has it. */
 export function useSession() {
   return useQuery(sessionQuery)
 }
@@ -47,7 +50,6 @@ function useStartSession() {
   return (session: Session) => {
     queryClient.clear()
     queryClient.setQueryData(queryKeys.session, session)
-    rememberSignedIn(true)
   }
 }
 
@@ -73,8 +75,9 @@ export function useSignOut() {
   return useMutation({
     mutationFn: () => succeed(api.POST("/api/auth/sign-out")),
     onSuccess: () => {
+      // First, so the open page can't read the session back in when it asks for it again.
+      forgetSavedSession()
       queryClient.clear()
-      rememberSignedIn(false)
     },
   })
 }
