@@ -55,7 +55,12 @@ variable "uses_unipile" {
 }
 
 variable "github_repository" {
-  description = "The repository allowed to deploy here, as owner/name."
+  description = <<-EOT
+    The repository allowed to deploy here, exactly as GitHub names it in its sign-in tokens. With
+    immutable subjects that's owner@id/name@id, which a deleted and re-created repository can't
+    match; `gh api repos/OWNER/NAME/actions/oidc/customization/sub` shows it as sub_claim_prefix.
+    Otherwise it's owner/name.
+  EOT
   type        = string
 }
 

@@ -124,9 +124,10 @@ Until now `pitchdex.ai` and `www.pitchdex.ai` still point at Vercel, and the old
    `dns_records` CNAMEs, DNS only. Cloudflare allows a CNAME on the bare domain: it flattens it.
 3. Check `https://www.pitchdex.ai`, and that `https://pitchdex.ai` redirects there.
 4. In Vercel, remove both domains from the project, then delete the project.
-5. Turn off `app.pitchdex.ai`, which Cloudflare serves: remove its custom domain from the Worker or
-   Pages project, delete its DNS record, then delete the project. Its data is in Supabase, and
-   nothing here moves it.
+5. Turn off the old app. `app.pitchdex.ai` and `testapp.pitchdex.ai` are proxied records for EC2
+   servers in Ohio (us-east-2), named "Open Circles (Production)" and "Open Circles (Staging)".
+   Delete both records in Cloudflare, then stop the servers. Its data is in Supabase, and nothing
+   here moves it.
 
 ## Loading investors
 
@@ -139,8 +140,11 @@ aws s3 cp investors.csv "s3://$(terraform output -raw imports_bucket)/investors.
 network=$(aws ecs describe-services --cluster pitchdex-test --services api --query 'services[0].networkConfiguration' --output json)
 aws ecs run-task --cluster pitchdex-test --launch-type FARGATE --task-definition pitchdex-test-api \
   --network-configuration "$network" \
-  --overrides '{"containerOverrides":[{"name":"api","command":["dotnet","Pitchdex.Api.dll","import-investors","s3://<imports_bucket>/investors.csv"]}]}'
+  --overrides '{"containerOverrides":[{"name":"api","command":["import-investors","s3://<imports_bucket>/investors.csv"]}]}'
 ```
+
+The image's entrypoint is already `dotnet Pitchdex.Api.dll`, so the command is only what comes
+after it.
 
 The result is in CloudWatch, in the `/ecs/pitchdex-test` log group. Use `pitchdex-production` for
 production. Uploaded files are deleted automatically after 30 days.

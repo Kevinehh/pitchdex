@@ -32,3 +32,4 @@ Claude outputs/
 *.tfstate
 *.tfstate.*
 *.tfvars
+*.tfplan
