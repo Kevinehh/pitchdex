@@ -21,7 +21,11 @@ export default function InboxPage() {
   const sync = useSyncInbox()
   const failedAccounts = sync.data?.failedAccounts ?? []
   const summary = sync.data
-    ? syncSummary(sync.data.newReplies, sync.data.acceptedInvitations ?? 0, failedAccounts.length > 0)
+    ? syncSummary(
+        sync.data.newReplies,
+        sync.data.acceptedInvitations ?? 0,
+        failedAccounts.length > 0,
+      )
     : null
 
   return (
@@ -43,7 +47,8 @@ export default function InboxPage() {
       )}
       {failedAccounts.length > 0 && (
         <p role="alert" className={styles.error}>
-          Couldn't check {failedAccounts.join(" and ")}. Pitchdex will keep trying in the background.
+          Couldn't check {failedAccounts.join(" and ")}. Pitchdex will keep trying in the
+          background.
         </p>
       )}
       {sync.isError && (
