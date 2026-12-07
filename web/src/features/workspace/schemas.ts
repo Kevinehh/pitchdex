@@ -14,3 +14,15 @@ export const workingHoursSchema = z
   })
 
 export type WorkingHoursForm = z.infer<typeof workingHoursSchema>
+
+/** Same limit as UpdateEmailFooterValidator on the backend. */
+export const MAX_POSTAL_ADDRESS = 300
+
+/** A postal address typed over several lines, as emails show it: on one line, joined with commas. */
+export function oneLineAddress(address: string | null | undefined): string {
+  return (address ?? "")
+    .split("\n")
+    .map((line) => line.trim().replace(/,+$/, ""))
+    .filter(Boolean)
+    .join(", ")
+}

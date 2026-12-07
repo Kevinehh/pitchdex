@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using Pitchdex.Application.Common;
 using Pitchdex.Application.Integrations;
 using Pitchdex.Application.Messaging;
+using Pitchdex.Application.Outreach;
 using Pitchdex.Domain.Accounts;
 using Pitchdex.Domain.Campaigns;
 using Pitchdex.Domain.Leads;
@@ -123,6 +124,9 @@ public sealed class RunDueStepsHandler(
             case LeadStatus.Passed:
                 enrollment.Finish(EnrollmentStatus.Stopped, "The lead passed.");
                 return Outcome.Finished;
+            case LeadStatus.OptedOut:
+                enrollment.Finish(EnrollmentStatus.OptedOut, "The lead opted out.");
+                return Outcome.Finished;
         }
 
         // Conditions send nothing, so they don't wait for sending hours or count against limits.
@@ -187,6 +191,18 @@ public sealed class RunDueStepsHandler(
                     accountsUsedThisRun.Add(account.Id);
                 }
             }
+        }
+        catch (DoNotContactException ex)
+        {
+            // On Pitchdex's do-not-contact list, maybe from opting out of another founder's email.
+            lead.Status = LeadStatus.OptedOut;
+            enrollment.Finish(EnrollmentStatus.OptedOut, ex.Message);
+            return Outcome.Finished;
+        }
+        catch (InvestorBusyException ex)
+        {
+            // The investor has heard from enough founders this week; the step goes once there's room.
+            return Wait(enrollment, ex.RetryAt.AddMinutes(Random.Shared.Next(5, 60)), ex.Message);
         }
         catch (UseCaseException ex)
         {

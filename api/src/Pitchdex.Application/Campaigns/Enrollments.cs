@@ -1,6 +1,7 @@
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using Pitchdex.Application.Common;
+using Pitchdex.Application.Outreach;
 using Pitchdex.Domain.Campaigns;
 using Pitchdex.Domain.Leads;
 
@@ -19,7 +20,8 @@ public sealed class EnrollLeadsValidator : AbstractValidator<EnrollLeadsCommand>
 
 /// <param name="InConversation">Leads skipped because they already replied, have a meeting, or passed.</param>
 /// <param name="MissingLinkedIn">Enrolled leads with no LinkedIn link. Their LinkedIn steps will fail.</param>
-public sealed record EnrollResult(int Enrolled, int AlreadyEnrolled, int InConversation, int MissingLinkedIn);
+/// <param name="OptedOut">Leads skipped because they opted out or are on Pitchdex's do-not-contact list.</param>
+public sealed record EnrollResult(int Enrolled, int AlreadyEnrolled, int InConversation, int MissingLinkedIn, int OptedOut);
 
 /// <summary>
 /// Adds leads to a campaign. Their first step is due right away, and goes out at the
@@ -41,9 +43,18 @@ public sealed class EnrollLeadsHandler(IAppDbContext db, TimeProvider clock)
                 .ToListAsync(ct))
             .ToHashSet();
 
-        int enrolled = 0, inConversation = 0, missingLinkedIn = 0;
+        var doNotContact = await DoNotContactList.FindAsync(db, leads, ct);
+
+        int enrolled = 0, inConversation = 0, missingLinkedIn = 0, optedOut = 0;
         foreach (var lead in leads.Where(l => !alreadyEnrolled.Contains(l.Id)))
         {
+            if (lead.Status == LeadStatus.OptedOut || doNotContact.Contains(lead.Id))
+            {
+                lead.Status = LeadStatus.OptedOut;
+                optedOut++;
+                continue;
+            }
+
             if (lead.Status is LeadStatus.Replied or LeadStatus.Meeting or LeadStatus.Passed)
             {
                 inConversation++;
@@ -66,7 +77,7 @@ public sealed class EnrollLeadsHandler(IAppDbContext db, TimeProvider clock)
         }
 
         await db.SaveChangesAsync(ct);
-        return new EnrollResult(enrolled, alreadyEnrolled.Count, inConversation, missingLinkedIn);
+        return new EnrollResult(enrolled, alreadyEnrolled.Count, inConversation, missingLinkedIn, optedOut);
     }
 }
 

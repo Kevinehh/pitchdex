@@ -10,6 +10,7 @@ using Pitchdex.Domain.Investors;
 using Pitchdex.Domain.Leads;
 using Pitchdex.Domain.Meetings;
 using Pitchdex.Domain.Messages;
+using Pitchdex.Domain.Outreach;
 using Pitchdex.Domain.Workspaces;
 using Pitchdex.Infrastructure.Identity;
 
@@ -40,6 +41,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, Workspa
     public DbSet<Meeting> Meetings => Set<Meeting>();
 
     public DbSet<ProfileView> ProfileViews => Set<ProfileView>();
+
+    public DbSet<DoNotContact> DoNotContacts => Set<DoNotContact>();
+
+    public DbSet<InvestorContact> InvestorContacts => Set<InvestorContact>();
 
     public DbSet<Workspace> Workspaces => Set<Workspace>();
 

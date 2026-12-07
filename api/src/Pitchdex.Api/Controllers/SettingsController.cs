@@ -35,6 +35,21 @@ public sealed class SettingsController : ControllerBase
         CancellationToken ct) =>
         handler.Handle(command, ct);
 
+    [HttpGet("email-footer")]
+    [ProducesResponseType<EmailFooterDto>(StatusCodes.Status200OK)]
+    public Task<EmailFooterDto> GetEmailFooter([FromServices] GetEmailFooterHandler handler, CancellationToken ct) =>
+        handler.Handle(ct);
+
+    /// <summary>The postal address shown above the opt-out line in campaign emails. An empty address clears it.</summary>
+    [HttpPut("email-footer")]
+    [ProducesResponseType<EmailFooterDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    public Task<EmailFooterDto> UpdateEmailFooter(
+        UpdateEmailFooterCommand command,
+        [FromServices] UpdateEmailFooterHandler handler,
+        CancellationToken ct) =>
+        handler.Handle(command, ct);
+
     [HttpGet("calendly")]
     [ProducesResponseType<CalendlySettingsDto>(StatusCodes.Status200OK)]
     public Task<CalendlySettingsDto> GetCalendly([FromServices] GetCalendlySettingsHandler handler, CancellationToken ct) =>

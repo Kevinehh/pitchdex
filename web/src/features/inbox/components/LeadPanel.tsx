@@ -11,12 +11,16 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { AddToCampaignDialog, EnrollmentStatusBadge } from "@/features/campaigns"
-import { LEAD_STATUSES, LinkedInProfile, useUpdateLead, type LeadStatus } from "@/features/leads"
+import {
+  LEAD_STATUS_LABELS,
+  LEAD_STATUSES,
+  LinkedInProfile,
+  useUpdateLead,
+  type LeadStatus,
+} from "@/features/leads"
 import { LeadMeetings } from "@/features/meetings"
 import type { Conversation } from "../types"
 import styles from "./LeadPanel.module.css"
-
-const statusItems = Object.fromEntries(LEAD_STATUSES.map((status) => [status, status]))
 
 /** Only http(s) links are shown, so stored data can never become a script link. */
 function safeUrl(value: string | null | undefined): string | undefined {
@@ -58,7 +62,7 @@ export function LeadPanel({ conversation }: { conversation: Conversation }) {
         </label>
         <Select
           modal={false}
-          items={statusItems}
+          items={LEAD_STATUS_LABELS}
           value={lead.status}
           onValueChange={(value) =>
             value && updateLead.mutate({ id: lead.id, status: value as LeadStatus })
@@ -70,7 +74,7 @@ export function LeadPanel({ conversation }: { conversation: Conversation }) {
           <SelectContent alignItemWithTrigger={false} align="start">
             {LEAD_STATUSES.map((status) => (
               <SelectItem key={status} value={status}>
-                {status}
+                {LEAD_STATUS_LABELS[status]}
               </SelectItem>
             ))}
           </SelectContent>

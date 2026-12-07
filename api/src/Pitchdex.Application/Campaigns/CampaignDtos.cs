@@ -15,7 +15,7 @@ public sealed record StepDto(
     string Body);
 
 /// <summary>How many enrolled leads are in each state.</summary>
-public sealed record EnrollmentCounts(int Total, int Active, int Completed, int Replied, int Failed, int Stopped);
+public sealed record EnrollmentCounts(int Total, int Active, int Completed, int Replied, int Failed, int Stopped, int OptedOut);
 
 /// <summary>
 /// How a campaign is doing. A lead counts as reached on a channel once a step went out

@@ -12,6 +12,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
+import { CampaignEmailFooter } from "@/features/workspace"
 import { cn } from "@/lib/utils"
 import {
   MAX_INVITE_NOTE,
@@ -231,6 +232,8 @@ export function StepPanel({ index, removable, onRemove }: StepPanelProps) {
             <FieldError errors={[errors?.body]} />
           </Field>
         )}
+
+        {step.type === "Email" && <CampaignEmailFooter />}
 
         {hints[step.type] && <p className={styles.note}>{hints[step.type]}</p>}
       </div>

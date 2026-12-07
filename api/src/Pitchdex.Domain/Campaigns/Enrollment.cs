@@ -57,4 +57,7 @@ public enum EnrollmentStatus
 
     /// <summary>Stopped by the founder.</summary>
     Stopped,
+
+    /// <summary>The lead opted out, or is on Pitchdex's do-not-contact list.</summary>
+    OptedOut,
 }

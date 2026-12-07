@@ -25,7 +25,18 @@ export const LEAD_STATUSES = [
   "Replied",
   "Meeting",
   "Passed",
+  "OptedOut",
 ] as const satisfies readonly LeadStatus[]
+
+/** How each status reads on screen. */
+export const LEAD_STATUS_LABELS = {
+  New: "New",
+  Contacted: "Contacted",
+  Replied: "Replied",
+  Meeting: "Meeting",
+  Passed: "Passed",
+  OptedOut: "Opted out",
+} as const satisfies Record<LeadStatus, string>
 
 export type LeadLinkedIn = components["schemas"]["LeadLinkedInDto"]
 export type LinkedInDegree = NonNullable<components["schemas"]["LinkedInDegree"]>

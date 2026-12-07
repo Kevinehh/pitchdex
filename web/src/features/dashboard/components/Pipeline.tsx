@@ -1,6 +1,6 @@
 import { Link } from "react-router"
 import { Panel } from "@/components/common/Panel"
-import type { LeadStatus } from "@/features/leads"
+import { LEAD_STATUS_LABELS, type LeadStatus } from "@/features/leads"
 import { cn } from "@/lib/utils"
 import type { PipelineStage } from "../types"
 import styles from "./Pipeline.module.css"
@@ -11,6 +11,7 @@ const tones: Record<LeadStatus, string> = {
   Replied: styles.replied,
   Meeting: styles.meeting,
   Passed: styles.passed,
+  OptedOut: styles.passed,
 }
 
 /** How many leads are at each stage. Each row opens Leads filtered to that stage. */
@@ -32,7 +33,7 @@ export function Pipeline({ stages, className }: { stages: PipelineStage[]; class
               to={`/leads?status=${stage.status}`}
               className={cn(styles.stage, tones[stage.status])}
             >
-              <span className={styles.label}>{stage.status}</span>
+              <span className={styles.label}>{LEAD_STATUS_LABELS[stage.status]}</span>
               <span className={styles.track} aria-hidden>
                 <span style={{ width: `${(stage.count / largest) * 100}%` }} />
               </span>

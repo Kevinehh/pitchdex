@@ -53,4 +53,5 @@ export const ENROLLMENT_STATUSES = [
   "Replied",
   "Failed",
   "Stopped",
+  "OptedOut",
 ] as const satisfies readonly EnrollmentStatus[]

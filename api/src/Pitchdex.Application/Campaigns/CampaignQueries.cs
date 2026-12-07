@@ -30,7 +30,8 @@ internal static class CampaignQueries
                 Count(EnrollmentStatus.Completed),
                 Count(EnrollmentStatus.Replied),
                 Count(EnrollmentStatus.Failed),
-                Count(EnrollmentStatus.Stopped));
+                Count(EnrollmentStatus.Stopped),
+                Count(EnrollmentStatus.OptedOut));
         });
     }
 

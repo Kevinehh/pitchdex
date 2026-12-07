@@ -7,4 +7,7 @@ public enum LeadStatus
     Replied,
     Meeting,
     Passed,
+
+    /// <summary>Asked not to be contacted. Campaigns skip them and nothing more is sent.</summary>
+    OptedOut,
 }

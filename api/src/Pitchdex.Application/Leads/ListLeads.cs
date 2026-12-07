@@ -124,7 +124,8 @@ public sealed class ListLeadsHandler(IAppDbContext db)
                     : l.Status == LeadStatus.Contacted ? 1
                     : l.Status == LeadStatus.Replied ? 2
                     : l.Status == LeadStatus.Meeting ? 3
-                    : 4,
+                    : l.Status == LeadStatus.Passed ? 4
+                    : 5,
                 direction),
             _ => leads.OrderByDirection(l => l.UpdatedAt, direction),
         };

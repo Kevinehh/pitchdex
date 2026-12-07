@@ -8,14 +8,14 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { ALL_CAMPAIGNS, NO_CAMPAIGN, type CampaignFilter } from "../campaignFilter"
-import { LEAD_STATUSES, type LeadStatus } from "../types"
+import { LEAD_STATUS_LABELS, LEAD_STATUSES, type LeadStatus } from "../types"
 import styles from "./LeadFilters.module.css"
 
 const ALL = "all"
 
 const statusItems = {
   [ALL]: "All statuses",
-  ...Object.fromEntries(LEAD_STATUSES.map((status) => [status, status])),
+  ...LEAD_STATUS_LABELS,
 }
 
 type LeadFiltersProps = {
@@ -93,7 +93,7 @@ export function LeadFilters({
           <SelectItem value={ALL}>All statuses</SelectItem>
           {LEAD_STATUSES.map((value) => (
             <SelectItem key={value} value={value}>
-              {value}
+              {LEAD_STATUS_LABELS[value]}
             </SelectItem>
           ))}
         </SelectContent>
