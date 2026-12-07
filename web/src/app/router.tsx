@@ -2,7 +2,12 @@ import type { ComponentType } from "react"
 import { createBrowserRouter } from "react-router"
 import { AppLoading } from "@/app/AppLoading"
 import { RouteError } from "@/app/RouteError"
-import { redirectIfSignedIn, requireNotOnboarded, requireOnboarded } from "@/app/sessionLoaders"
+import {
+  frontPage,
+  redirectIfSignedIn,
+  requireNotOnboarded,
+  requireOnboarded,
+} from "@/app/sessionLoaders"
 import { AppLayout } from "@/layouts/AppLayout"
 import { AuthLayout } from "@/layouts/AuthLayout"
 
@@ -13,9 +18,10 @@ const page = (load: () => Promise<{ default: ComponentType }>) => async () => ({
 
 export const router = createBrowserRouter([
   {
-    // The public front page. Someone signed in goes straight to their dashboard.
+    // The public front page. Someone signed in goes straight to their dashboard; anyone else
+    // sees it without waiting for the session check.
     index: true,
-    loader: redirectIfSignedIn,
+    loader: frontPage,
     lazy: page(() => import("@/pages/LandingPage")),
     hydrateFallbackElement: <AppLoading />,
     errorElement: <RouteError />,
