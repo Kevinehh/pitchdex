@@ -1,6 +1,9 @@
 import { useSyncExternalStore } from "react"
 
-/** What the founder picked. "system" follows the device's light or dark setting. */
+/**
+ * What the founder picked; light until they pick something else. "system" follows the device's
+ * light or dark setting.
+ */
 export type ThemePreference = "light" | "dark" | "system"
 export type Theme = "light" | "dark"
 
@@ -13,9 +16,9 @@ const listeners = new Set<() => void>()
 function readPreference(): ThemePreference {
   try {
     const value = localStorage.getItem(storageKey)
-    return value === "light" || value === "dark" ? value : "system"
+    return value === "dark" || value === "system" ? value : "light"
   } catch {
-    return "system"
+    return "light"
   }
 }
 
@@ -35,7 +38,7 @@ function apply() {
 export function setThemePreference(next: ThemePreference) {
   preference = next
   try {
-    if (next === "system") localStorage.removeItem(storageKey)
+    if (next === "light") localStorage.removeItem(storageKey)
     else localStorage.setItem(storageKey, next)
   } catch {
     // Private windows can refuse storage; the pick still holds for this visit.

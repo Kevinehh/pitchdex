@@ -19,20 +19,134 @@
     />
     <meta name="twitter:card" content="summary" />
     <script>
-      // Light or dark before the first paint, so the page doesn't flash. Matches src/lib/theme.ts.
+      // Light unless the founder picked dark, or picked "system" on a device set to dark. Runs
+      // before the first paint, so the page doesn't flash. Matches src/lib/theme.ts.
       try {
         var pick = localStorage.getItem("pitchdex.theme")
       } catch (e) {}
       if (
         pick === "dark" ||
-        (pick !== "light" && matchMedia("(prefers-color-scheme: dark)").matches)
+        (pick === "system" && matchMedia("(prefers-color-scheme: dark)").matches)
       ) {
         document.documentElement.classList.add("dark")
       }
     </script>
+    <style>
+      /*
+       * The loading screen, here so it shows before the app's code and styles arrive. React
+       * replaces the copy in #root with src/app/AppLoading.tsx, which uses these styles too.
+       * The fallback colours are only for development, where the app's styles come later.
+       */
+      .boot {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 1.5rem;
+        /* Hidden for the first half second, so a fast load never shows it. */
+        animation: boot-appear 0.2s ease-out calc(var(--since, 0ms) + 0.5s) both;
+      }
+      .boot-brand {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        font-size: 1.5rem;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        color: var(--foreground, #0b1020);
+      }
+      /* The same as src/components/common/BrandMark at its large size. */
+      .boot-mark {
+        display: grid;
+        place-items: center;
+        width: 2rem;
+        height: 2rem;
+        border-radius: 0.5rem;
+        background: linear-gradient(135deg, #3b74f6, #1c45c4);
+        box-shadow: 0 4px 10px -3px rgb(59 116 246 / 55%);
+        color: #fff;
+      }
+      .boot-mark svg {
+        width: 62%;
+        height: 62%;
+      }
+      .boot-track {
+        width: 12rem;
+        height: 0.25rem;
+        overflow: hidden;
+        border-radius: 999px;
+        background: var(--muted, #eef2f9);
+      }
+      .boot-fill {
+        display: block;
+        height: 100%;
+        border-radius: inherit;
+        background: var(--primary, #2457e6);
+        transform-origin: left;
+        /* Timed from when the page started loading; see the script after the markup. */
+        animation: boot-fill 12s linear var(--since, 0ms) both;
+      }
+      .boot-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      @keyframes boot-appear {
+        from {
+          opacity: 0;
+        }
+        to {
+          opacity: 1;
+        }
+      }
+      /* Quick at first, then slower and slower: nothing reports real progress. */
+      @keyframes boot-fill {
+        0% {
+          transform: scaleX(0);
+        }
+        4% {
+          transform: scaleX(0.3);
+        }
+        12% {
+          transform: scaleX(0.55);
+        }
+        25% {
+          transform: scaleX(0.72);
+        }
+        50% {
+          transform: scaleX(0.85);
+        }
+        100% {
+          transform: scaleX(0.92);
+        }
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div id="boot" class="boot" role="status">
+        <span class="boot-brand" aria-hidden="true">
+          <span class="boot-mark">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+              <path d="M4 20V4h9a5 5 0 0 1 0 10H4" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </span>
+          Pitchdex
+        </span>
+        <span class="boot-track" aria-hidden="true"><span class="boot-fill"></span></span>
+        <span class="boot-label">Loading Pitchdex…</span>
+      </div>
+      <script>
+        // Times the screen from when the page started loading, not from when this line was read.
+        document
+          .getElementById("boot")
+          .style.setProperty("--since", -Math.round(performance.now()) + "ms")
+      </script>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
