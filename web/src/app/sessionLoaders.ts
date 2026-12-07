@@ -1,5 +1,5 @@
 import { redirect, type LoaderFunctionArgs } from "react-router"
-import { sessionQuery } from "@/features/auth"
+import { sessionQuery, wasSignedIn } from "@/features/auth"
 import { ApiError } from "@/lib/api/client"
 import { queryClient } from "@/lib/queryClient"
 
@@ -35,6 +35,19 @@ export async function requireNotOnboarded(args: LoaderFunctionArgs) {
     throw redirect("/dashboard")
   }
   return session
+}
+
+/**
+ * The front page. A browser that was signed in last time waits for the session and goes straight
+ * to the dashboard. Anyone else sees the page at once while the check runs in the background; the
+ * page moves on by itself if they turn out to be signed in after all.
+ */
+export function frontPage() {
+  if (wasSignedIn()) {
+    return redirectIfSignedIn()
+  }
+  void queryClient.prefetchQuery(sessionQuery)
+  return null
 }
 
 /** Sign-in and sign-up skip straight to the app for someone already signed in. */

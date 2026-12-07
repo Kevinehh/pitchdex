@@ -1,6 +1,7 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { api, succeed, unwrap } from "@/lib/api/client"
+import { ApiError, api, succeed, unwrap } from "@/lib/api/client"
 import { queryKeys } from "@/lib/api/queryKeys"
+import { rememberSignedIn } from "../signedInHint"
 import type {
   ChangePasswordInput,
   ResetPasswordInput,
@@ -10,10 +11,24 @@ import type {
   UpdateProfileInput,
 } from "../types"
 
-/** Who is signed in. Fails with a 401 when nobody is, which the route loaders act on. */
+/**
+ * Who is signed in. Fails with a 401 when nobody is, which the route loaders act on. Each answer
+ * also updates the hint the front page reads.
+ */
 export const sessionQuery = queryOptions({
   queryKey: queryKeys.session,
-  queryFn: ({ signal }) => unwrap(api.GET("/api/auth/session", { signal })),
+  queryFn: async ({ signal }) => {
+    try {
+      const session = await unwrap(api.GET("/api/auth/session", { signal }))
+      rememberSignedIn(true)
+      return session
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        rememberSignedIn(false)
+      }
+      throw error
+    }
+  },
   staleTime: 5 * 60_000,
   retry: false,
 })
@@ -32,6 +47,7 @@ function useStartSession() {
   return (session: Session) => {
     queryClient.clear()
     queryClient.setQueryData(queryKeys.session, session)
+    rememberSignedIn(true)
   }
 }
 
@@ -56,7 +72,10 @@ export function useSignOut() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: () => succeed(api.POST("/api/auth/sign-out")),
-    onSuccess: () => queryClient.clear(),
+    onSuccess: () => {
+      queryClient.clear()
+      rememberSignedIn(false)
+    },
   })
 }
 
