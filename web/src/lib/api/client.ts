@@ -8,16 +8,37 @@ import type { components, paths } from "./schema"
  */
 export const api = createClient<paths>()
 
+/** Pages for people who aren't signed in, where nobody needs sending to sign in. */
+const signedOutPages = new Set([
+  "/",
+  "/sign-in",
+  "/sign-up",
+  "/forgot-password",
+  "/reset-password",
+  "/privacy",
+  "/terms",
+])
+
+/**
+ * Sends the founder to sign in, then back to where they were. Does nothing on a signed-out page:
+ * just after logging out, for one, the page they left can still be asking for its data.
+ */
+export function sendToSignIn() {
+  const { pathname, search } = window.location
+  if (!signedOutPages.has(pathname)) {
+    window.location.assign(`/sign-in?next=${encodeURIComponent(pathname + search)}`)
+  }
+}
+
 /**
  * A session can end while the app is open: signed out in another tab, or expired. Any 401
- * from a data endpoint sends the founder to sign in, then back to where they were. The auth
- * endpoints answer 401 as part of their normal work, so they're left to the page.
+ * from a data endpoint sends the founder to sign in. The auth endpoints answer 401 as part
+ * of their normal work, so they're left to the page.
  */
 api.use({
   onResponse({ request, response }) {
     if (response.status === 401 && !new URL(request.url).pathname.startsWith("/api/auth/")) {
-      const here = window.location.pathname + window.location.search
-      window.location.assign(`/sign-in?next=${encodeURIComponent(here)}`)
+      sendToSignIn()
     }
     return response
   },
