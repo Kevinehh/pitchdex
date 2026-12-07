@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { api, unwrap } from "@/lib/api/client"
+import { api, succeed, unwrap } from "@/lib/api/client"
 import { queryKeys } from "@/lib/api/queryKeys"
 import type { components } from "@/lib/api/schema"
 import type { Account, AccountChannel } from "../types"
@@ -28,6 +28,28 @@ export function useReconnectAccount() {
     mutationFn: (accountId: string) =>
       unwrap(api.POST("/api/accounts/{id}/reconnect", { params: { path: { id: accountId } } })),
     onSuccess: (link) => window.location.assign(link.url),
+  })
+}
+
+/**
+ * Unlinks an account at the provider and removes it with its messages. Campaigns lose it as their
+ * sender, and the inbox, leads and dashboard lose its messages, so those refresh too.
+ */
+export function useDisconnectAccount() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (accountId: string) =>
+      succeed(api.DELETE("/api/accounts/{id}", { params: { path: { id: accountId } } })),
+    onSuccess: (_, accountId) => {
+      queryClient.setQueryData<Account[]>(queryKeys.accounts, (accounts) =>
+        accounts?.filter((account) => account.id !== accountId),
+      )
+      return Promise.all(
+        [queryKeys.messages, queryKeys.campaigns, queryKeys.leads, queryKeys.dashboard].map(
+          (queryKey) => queryClient.invalidateQueries({ queryKey }),
+        ),
+      )
+    },
   })
 }
 

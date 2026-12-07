@@ -1,5 +1,6 @@
 /* The auth feature's public face: pages, the router and the app shell import from here. */
 export { ChangePasswordForm } from "./components/ChangePasswordForm"
+export { DeleteAccountDialog } from "./components/DeleteAccountDialog"
 export { ForgotPasswordForm } from "./components/ForgotPasswordForm"
 export { ProfileForm } from "./components/ProfileForm"
 export { ResetPasswordForm } from "./components/ResetPasswordForm"

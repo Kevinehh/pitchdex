@@ -214,6 +214,37 @@ public sealed partial class AuthController(UserManager<AppUser> users, SignInMan
         return NoContent();
     }
 
+    /// <summary>
+    /// Deletes the signed-in founder's login for good, then signs out. Their workspace and
+    /// everything in it go too, after its LinkedIn and email accounts are unlinked at the
+    /// messaging provider, unless teammates share it. The founder confirms by typing their email.
+    /// </summary>
+    [HttpPost("delete-account")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status502BadGateway)]
+    public async Task<IActionResult> DeleteAccount(
+        DeleteAccountCommand command,
+        [FromServices] UserDeletion deletion,
+        CancellationToken ct)
+    {
+        var user = await users.GetUserAsync(User);
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        if (!string.Equals(command.Email.Trim(), user.Email, StringComparison.OrdinalIgnoreCase))
+        {
+            ModelState.AddModelError("email", "That's not your email. Type it exactly as shown.");
+            return ValidationProblem(ModelState);
+        }
+
+        await deletion.DeleteAsync(user, ct);
+        await signIn.SignOutAsync();
+        return NoContent();
+    }
+
     private async Task<ActionResult<SessionDto>> SessionAsync(AppUser user, FindUserWorkspaceHandler findWorkspace, CancellationToken ct)
     {
         var workspace = await findWorkspace.Handle(user.Id, ct);

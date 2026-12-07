@@ -23,6 +23,9 @@ public sealed record ForgotPasswordCommand(string Email);
 /// <param name="Token">From the reset link in the email.</param>
 public sealed record ResetPasswordCommand(string Email, string Token, string NewPassword);
 
+/// <param name="Email">The founder's own email, typed out, so the account can't be deleted by a stray click.</param>
+public sealed record DeleteAccountCommand(string Email);
+
 /// <summary>The same password rule Identity enforces, checked first so the form can say so.</summary>
 internal static class PasswordRules
 {
@@ -76,6 +79,12 @@ public sealed class ForgotPasswordValidator : AbstractValidator<ForgotPasswordCo
 {
     public ForgotPasswordValidator() =>
         RuleFor(c => c.Email).NotEmpty().EmailAddress().WithMessage("Enter a valid email address.");
+}
+
+public sealed class DeleteAccountValidator : AbstractValidator<DeleteAccountCommand>
+{
+    public DeleteAccountValidator() =>
+        RuleFor(c => c.Email).NotEmpty().WithMessage("Type your email to confirm.");
 }
 
 public sealed class ResetPasswordValidator : AbstractValidator<ResetPasswordCommand>

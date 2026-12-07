@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router"
 import { PageHeader } from "@/components/common/PageHeader"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ChannelAccounts, useSyncAccounts } from "@/features/accounts"
-import { ChangePasswordForm, ProfileForm, useSession } from "@/features/auth"
+import { ChangePasswordForm, DeleteAccountDialog, ProfileForm, useSession } from "@/features/auth"
 import styles from "./AccountPage.module.css"
 
 type Tab = "account" | "email"
@@ -71,6 +71,16 @@ export default function AccountPage() {
             <div className={styles.subsection}>
               <h3 className={styles.subtitle}>Password</h3>
               <ChangePasswordForm />
+            </div>
+            <div className={styles.subsection}>
+              <h3 className={styles.subtitle}>Delete account</h3>
+              <p className={styles.text}>
+                Deletes your login and your workspace with everything in it, and disconnects your
+                LinkedIn and email accounts. This can&apos;t be undone.
+              </p>
+              <div>
+                <DeleteAccountDialog />
+              </div>
             </div>
           </section>
 
