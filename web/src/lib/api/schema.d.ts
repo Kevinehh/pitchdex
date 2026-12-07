@@ -1846,6 +1846,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/settings/email-footer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EmailFooterDto"];
+                    };
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateEmailFooterCommand"];
+                    "text/json": components["schemas"]["UpdateEmailFooterCommand"];
+                    "application/*+json": components["schemas"]["UpdateEmailFooterCommand"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EmailFooterDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ValidationProblemDetails"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/settings/calendly": {
         parameters: {
             query?: never;
@@ -2757,6 +2826,10 @@ export interface components {
             activity: components["schemas"]["ActivityDto"][];
             setup: components["schemas"]["SetupDto"];
         };
+        EmailFooterDto: {
+            postalAddress: null | string;
+            optOutPrompt: string;
+        };
         EnrollLeadsCommand: {
             /** Format: uuid */
             campaignId: string;
@@ -2775,6 +2848,8 @@ export interface components {
             failed: number;
             /** Format: int32 */
             stopped: number;
+            /** Format: int32 */
+            optedOut: number;
         };
         EnrollmentDto: {
             /** Format: uuid */
@@ -2793,7 +2868,7 @@ export interface components {
             updatedAt: string;
         };
         /** @enum {unknown} */
-        EnrollmentStatus: "Active" | "Completed" | "Replied" | "Failed" | "Stopped";
+        EnrollmentStatus: "Active" | "Completed" | "Replied" | "Failed" | "Stopped" | "OptedOut";
         EnrollResult: {
             /** Format: int32 */
             enrolled: number;
@@ -2803,6 +2878,8 @@ export interface components {
             inConversation: number;
             /** Format: int32 */
             missingLinkedIn: number;
+            /** Format: int32 */
+            optedOut: number;
         };
         ForgotPasswordCommand: {
             email: string;
@@ -2886,7 +2963,7 @@ export interface components {
         /** @enum {unknown} */
         LeadSort: "Updated" | "Name" | "Firm" | "Email" | "Status";
         /** @enum {unknown} */
-        LeadStatus: "New" | "Contacted" | "Replied" | "Meeting" | "Passed";
+        LeadStatus: "New" | "Contacted" | "Replied" | "Meeting" | "Passed" | "OptedOut";
         LimitInput: {
             kind: components["schemas"]["MessageKind"];
             /** Format: int32 */
@@ -3167,6 +3244,9 @@ export interface components {
         UpdateConversationCommand: {
             isArchived?: null | boolean;
             isRead?: null | boolean;
+        };
+        UpdateEmailFooterCommand: {
+            postalAddress: null | string;
         };
         UpdateLeadCommand: {
             status?: null | components["schemas"]["LeadStatus"];

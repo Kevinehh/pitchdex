@@ -25,8 +25,18 @@ const enrollmentVariants: Record<EnrollmentStatus, Variant> = {
   Replied: "default",
   Failed: "destructive",
   Stopped: "outline",
+  OptedOut: "outline",
+}
+
+const enrollmentLabels: Record<EnrollmentStatus, string> = {
+  Active: "Active",
+  Completed: "Completed",
+  Replied: "Replied",
+  Failed: "Failed",
+  Stopped: "Stopped",
+  OptedOut: "Opted out",
 }
 
 export function EnrollmentStatusBadge({ status }: { status: EnrollmentStatus }) {
-  return <Badge variant={enrollmentVariants[status]}>{status}</Badge>
+  return <Badge variant={enrollmentVariants[status]}>{enrollmentLabels[status]}</Badge>
 }

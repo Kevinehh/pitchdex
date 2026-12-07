@@ -14,6 +14,7 @@ export function EnrollSummary({ result, campaignStatus, onDone }: EnrollSummaryP
   const skipped = [
     [result.alreadyEnrolled, "already in this campaign"],
     [result.inConversation, "already talking with you"],
+    [result.optedOut, "asked not to be contacted"],
   ] as const
 
   const when =

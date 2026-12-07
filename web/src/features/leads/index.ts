@@ -5,6 +5,7 @@ export { useLeads } from "./hooks/useLeads"
 export { useUpdateLead } from "./hooks/useUpdateLead"
 export {
   LEAD_STATUSES,
+  LEAD_STATUS_LABELS,
   type Lead,
   type LeadCampaign,
   type LeadLinkedIn,

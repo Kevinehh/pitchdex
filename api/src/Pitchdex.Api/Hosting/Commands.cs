@@ -1,5 +1,6 @@
 using Amazon.S3;
 using Microsoft.EntityFrameworkCore;
+using Pitchdex.Application.Outreach;
 using Pitchdex.Infrastructure.Investors;
 using Pitchdex.Infrastructure.Persistence;
 
@@ -9,6 +10,8 @@ namespace Pitchdex.Api.Hosting;
 /// One-off jobs run from the same image as the API, such as
 /// <c>dotnet Pitchdex.Api.dll migrate</c>. A deploy runs the migration before it starts any
 /// new containers. Each job does its work and exits without starting the web server.
+/// <c>do-not-contact &lt;email or LinkedIn link&gt; [note]</c> is how an admin adds someone to the
+/// platform-wide do-not-contact list.
 /// </summary>
 public static class Commands
 {
@@ -27,9 +30,13 @@ public static class Commands
             case ["import-investors", var source]:
                 await ImportInvestorsAsync(app, source);
                 return true;
+            case ["do-not-contact", var entry, .. var note]:
+                await AddToDoNotContactAsync(app, entry, string.Join(' ', note));
+                return true;
             case [var first, ..] when !first.StartsWith('-'):
                 throw new ArgumentException(
-                    $"Unknown command \"{string.Join(' ', args)}\". Use migrate, or import-investors <file>.");
+                    $"Unknown command \"{string.Join(' ', args)}\". " +
+                    "Use migrate, import-investors <file>, or do-not-contact <email or LinkedIn link> [note].");
             default:
                 return false;
         }
@@ -40,6 +47,16 @@ public static class Commands
         await using var scope = app.Services.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
         app.Logger.LogInformation("Database is up to date");
+    }
+
+    private static async Task AddToDoNotContactAsync(WebApplication app, string entry, string note)
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        var result = await scope.ServiceProvider.GetRequiredService<AddToDoNotContactHandler>()
+            .Handle(new AddToDoNotContactCommand(entry, note), CancellationToken.None);
+        app.Logger.LogInformation(
+            result.Added ? "Added {Entry} to the do-not-contact list" : "{Entry} was already on the do-not-contact list",
+            result.Entry);
     }
 
     /// <param name="source">A file path, or s3://bucket/key.</param>

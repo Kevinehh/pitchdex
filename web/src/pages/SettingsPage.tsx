@@ -4,13 +4,13 @@ import { PageHeader } from "@/components/common/PageHeader"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { SendingLimitsEditor } from "@/features/accounts"
 import { CalendlySettings } from "@/features/meetings"
-import { WorkingHoursSettings } from "@/features/workspace"
+import { EmailFooterSettings, WorkingHoursSettings } from "@/features/workspace"
 import styles from "./SettingsPage.module.css"
 
-const tabs = ["limits", "hours", "meetings"] as const
+const tabs = ["limits", "hours", "email", "meetings"] as const
 type Tab = (typeof tabs)[number]
 
-/** How Pitchdex sends: each account's daily limits, the default working hours, and Calendly. */
+/** How Pitchdex sends: each account's daily limits, the default working hours, the email footer, and Calendly. */
 export default function SettingsPage() {
   const [params, setParams] = useSearchParams()
   const tab: Tab = tabs.find((name) => name === params.get("tab")) ?? "limits"
@@ -27,6 +27,7 @@ export default function SettingsPage() {
         <TabsList variant="line">
           <TabsTrigger value="limits">Limits &amp; activity control</TabsTrigger>
           <TabsTrigger value="hours">Working hours</TabsTrigger>
+          <TabsTrigger value="email">Email footer</TabsTrigger>
           <TabsTrigger value="meetings">Meetings</TabsTrigger>
         </TabsList>
 
@@ -54,6 +55,10 @@ export default function SettingsPage() {
                 limit.
               </li>
               <li>Keep cold email under about 50 a day per mailbox so it lands in the inbox.</li>
+              <li>
+                Each investor hears from a limited number of founders on Pitchdex a week. When one
+                is at the limit, campaign steps to them wait and say why.
+              </li>
               <li>For a new or quiet account, start low and raise the limits over a few weeks.</li>
             </ul>
           </aside>
@@ -65,6 +70,15 @@ export default function SettingsPage() {
               Working hours
             </h2>
             <WorkingHoursSettings />
+          </section>
+        </TabsContent>
+
+        <TabsContent value="email" className={styles.single}>
+          <section aria-labelledby="email-title" className={styles.section}>
+            <h2 id="email-title" className={styles.title}>
+              Email footer
+            </h2>
+            <EmailFooterSettings />
           </section>
         </TabsContent>
 

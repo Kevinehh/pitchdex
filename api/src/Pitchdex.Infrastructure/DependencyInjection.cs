@@ -2,10 +2,12 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Pitchdex.Application.Common;
 using Pitchdex.Application.Integrations;
+using Pitchdex.Application.Outreach;
 using Pitchdex.Infrastructure.Calendly;
 using Pitchdex.Infrastructure.Messaging;
 using Pitchdex.Infrastructure.Messaging.Practice;
 using Pitchdex.Infrastructure.Messaging.Unipile;
+using Pitchdex.Infrastructure.Outreach;
 using Pitchdex.Infrastructure.Persistence;
 using Pitchdex.Infrastructure.Security;
 
@@ -33,8 +35,18 @@ public static class DependencyInjection
 
         AddMessaging(services, messaging);
         AddCalendly(services);
+        AddOutreach(services);
 
         return services;
+    }
+
+    /// <summary>Opt-out links in campaign emails, and the record of who wrote to each shared investor.</summary>
+    private static void AddOutreach(IServiceCollection services)
+    {
+        services.AddDataProtection();
+        services.AddSingleton<SigningKeys>();
+        services.AddSingleton<IOptOutLinks, OptOutLinks>();
+        services.AddScoped<IInvestorContacts, InvestorContacts>();
     }
 
     /// <summary>Calendly needs no app key: each founder connects with their own token.</summary>

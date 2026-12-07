@@ -955,6 +955,90 @@ namespace Pitchdex.Infrastructure.Persistence.Migrations
                     b.ToTable("messages", (string)null);
                 });
 
+            modelBuilder.Entity("Pitchdex.Domain.Outreach.DoNotContact", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(320)
+                        .HasColumnType("character varying(320)")
+                        .HasColumnName("email");
+
+                    b.Property<string>("LinkedInId")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("linkedin_id");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("note");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid?>("SourceWorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_do_not_contacts");
+
+                    b.HasIndex("Email")
+                        .IsUnique()
+                        .HasDatabaseName("ix_do_not_contacts_email")
+                        .HasFilter("email IS NOT NULL");
+
+                    b.HasIndex("LinkedInId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_do_not_contacts_linkedin_id")
+                        .HasFilter("linkedin_id IS NOT NULL");
+
+                    b.HasIndex("SourceWorkspaceId")
+                        .HasDatabaseName("ix_do_not_contacts_source_workspace_id");
+
+                    b.ToTable("do_not_contacts", (string)null);
+                });
+
+            modelBuilder.Entity("Pitchdex.Domain.Outreach.InvestorContact", b =>
+                {
+                    b.Property<Guid>("InvestorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("investor_id");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.Property<DateTimeOffset>("FirstContactedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("first_contacted_at");
+
+                    b.Property<DateTimeOffset>("LastContactedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_contacted_at");
+
+                    b.HasKey("InvestorId", "WorkspaceId")
+                        .HasName("pk_investor_contacts");
+
+                    b.HasIndex("WorkspaceId")
+                        .HasDatabaseName("ix_investor_contacts_workspace_id");
+
+                    b.HasIndex("InvestorId", "LastContactedAt")
+                        .HasDatabaseName("ix_investor_contacts_investor_id_last_contacted_at");
+
+                    b.ToTable("investor_contacts", (string)null);
+                });
+
             modelBuilder.Entity("Pitchdex.Domain.Workspaces.Workspace", b =>
                 {
                     b.Property<Guid>("Id")
@@ -998,6 +1082,11 @@ namespace Pitchdex.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("OnboardedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("onboarded_at");
+
+                    b.Property<string>("PostalAddress")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("postal_address");
 
                     b.Property<string>("RaiseSize")
                         .HasMaxLength(20)
@@ -1172,6 +1261,28 @@ namespace Pitchdex.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("UserNameIndex");
 
                     b.ToTable("users", (string)null);
+                });
+
+            modelBuilder.Entity("Pitchdex.Infrastructure.Security.SigningKey", b =>
+                {
+                    b.Property<string>("Name")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("name");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("ProtectedValue")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("protected_value");
+
+                    b.HasKey("Name")
+                        .HasName("pk_signing_keys");
+
+                    b.ToTable("signing_keys", (string)null);
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>
@@ -1453,6 +1564,32 @@ namespace Pitchdex.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_messages_workspaces_workspace_id");
+                });
+
+            modelBuilder.Entity("Pitchdex.Domain.Outreach.DoNotContact", b =>
+                {
+                    b.HasOne("Pitchdex.Domain.Workspaces.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("SourceWorkspaceId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_do_not_contacts_workspaces_source_workspace_id");
+                });
+
+            modelBuilder.Entity("Pitchdex.Domain.Outreach.InvestorContact", b =>
+                {
+                    b.HasOne("Pitchdex.Domain.Investors.Investor", null)
+                        .WithMany()
+                        .HasForeignKey("InvestorId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_investor_contacts_investors_investor_id");
+
+                    b.HasOne("Pitchdex.Domain.Workspaces.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_investor_contacts_workspaces_workspace_id");
                 });
 
             modelBuilder.Entity("Pitchdex.Domain.Workspaces.Workspace", b =>

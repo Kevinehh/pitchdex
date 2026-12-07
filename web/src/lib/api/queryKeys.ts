@@ -10,6 +10,7 @@ export const queryKeys = {
   // Separate from "campaigns": saving a campaign mustn't refetch the gallery.
   campaignTemplates: ["campaign-templates"],
   dashboard: ["dashboard"],
+  emailFooter: ["email-footer"],
   messages: ["messages"],
   investors: ["investors"],
   // Separate from "investors" so saving an investor doesn't refetch the filter lists.

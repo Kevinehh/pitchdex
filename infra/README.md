@@ -149,11 +149,24 @@ after it.
 The result is in CloudWatch, in the `/ecs/pitchdex-test` log group. Use `pitchdex-production` for
 production. Uploaded files are deleted automatically after 30 days.
 
+## Do-not-contact list
+
+Nobody on Pitchdex can send anything to an address on this list. Investors add themselves with the
+opt-out link in campaign emails. To add someone by hand, such as after a complaint, run the same
+kind of one-off task with an email address or a LinkedIn profile link, and a note:
+
+```bash
+aws ecs run-task --cluster pitchdex-test --launch-type FARGATE --task-definition pitchdex-test-api \n  --network-configuration "$network" \n  --overrides '{"containerOverrides":[{"name":"api","command":["do-not-contact","jane@example.com","asked by email"]}]}'
+```
+
+There is no command to take someone off: delete their row from `do_not_contacts` only if they ask.
+
 ## Good to know
 
 - **Secrets** live in Secrets Manager, and the encryption keys for cookies and saved tokens in
-  Parameter Store. Losing the Parameter Store keys signs everyone out and makes saved Calendly
-  tokens unreadable, so don't delete `/pitchdex-<environment>/data-protection`.
+  Parameter Store. Losing the Parameter Store keys signs everyone out, makes saved Calendly
+  tokens unreadable and breaks the opt-out links in emails already sent, so don't delete
+  `/pitchdex-<environment>/data-protection`.
 - **Only one worker may run.** Its service stops the old container before starting a new one, so
   sending pauses briefly during a deploy.
 - **Migrations run while the old version is still up.** Old code briefly runs against the new

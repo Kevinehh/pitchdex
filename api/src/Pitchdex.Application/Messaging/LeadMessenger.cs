@@ -1,6 +1,8 @@
+using Microsoft.EntityFrameworkCore;
 using Pitchdex.Application.Common;
 using Pitchdex.Application.Integrations;
 using Pitchdex.Application.Leads;
+using Pitchdex.Application.Outreach;
 using Pitchdex.Domain.Accounts;
 using Pitchdex.Domain.Campaigns;
 using Pitchdex.Domain.Leads;
@@ -13,15 +15,25 @@ public sealed record CampaignSource(Guid EnrollmentId, Guid StepId);
 
 /// <summary>
 /// The one path every email and LinkedIn step takes, whether a founder sends it by hand
-/// or a campaign does: checks the account's limits, sends through the provider, records
-/// the message and moves the lead from New to Contacted. The caller saves the changes.
+/// or a campaign does: checks the do-not-contact list and the account's limits, sends through
+/// the provider, records the message and moves the lead from New to Contacted. Campaign sends
+/// also respect the weekly limit on founders per investor, and campaign emails get the opt-out
+/// footer. The caller saves the changes.
 /// </summary>
 public sealed class LeadMessenger(
     IAppDbContext db,
     IEmailChannel email,
     ILinkedInChannel linkedIn,
+    IOptOutLinks optOutLinks,
+    IInvestorContacts investorContacts,
+    OutreachSettings outreach,
     TimeProvider clock)
 {
+    private string? postalAddress;
+    private bool postalAddressLoaded;
+
+    /// <exception cref="DoNotContactException">The lead is on the do-not-contact list.</exception>
+    /// <exception cref="InvestorBusyException">A campaign send to an investor who has heard from enough founders this week.</exception>
     public async Task<Message> SendEmailAsync(
         Lead lead,
         ConnectedAccount account,
@@ -31,6 +43,15 @@ public sealed class LeadMessenger(
         Message? replyTo,
         CancellationToken ct)
     {
+        await CheckMayContactAsync(lead, source, ct);
+
+        // Campaign emails can always be opted out of. Emails a founder writes by hand are a
+        // conversation, so they go as written.
+        if (source is not null)
+        {
+            body = await WithOptOutFooterAsync(lead, body, ct);
+        }
+
         var message = await StartAsync(lead, account, MessageKind.Email, body, source, ct);
         message.Subject = subject;
         message.CounterpartIdentifier = lead.Email;
@@ -54,6 +75,7 @@ public sealed class LeadMessenger(
         var publicIdentifier = LinkedInProfile.PublicIdentifier(lead.LinkedInUrl)
             ?? throw new UseCaseException($"Add a LinkedIn profile link to {lead.FullName} first.");
 
+        await CheckMayContactAsync(lead, source, ct);
         var message = await StartAsync(lead, account, kind, text, source, ct);
 
         // Looked up once per lead, then reused for every later step. The lookup also brings
@@ -89,6 +111,11 @@ public sealed class LeadMessenger(
             ?? LinkedInProfile.PublicIdentifier(lead.LinkedInUrl)
             ?? throw new UseCaseException($"Add a LinkedIn profile link to {lead.FullName} first.");
 
+        if (await DoNotContactList.ListedAtAsync(db, lead, ct) is not null)
+        {
+            throw new DoNotContactException(DoNotContactMessage(lead));
+        }
+
         var now = clock.GetUtcNow();
         var person = await linkedIn.ViewProfileAsync(account.ExternalId, identifier, ct);
         LinkedInProfiles.Apply(lead, person, now);
@@ -117,6 +144,12 @@ public sealed class LeadMessenger(
             throw new UseCaseException(SendingQuota.LimitReachedMessage(account, kind));
         }
 
+        // Counted before sending, so a send that fails still holds its place for a while.
+        if (lead.InvestorId is { } investorId)
+        {
+            await investorContacts.RecordAsync(investorId, lead.WorkspaceId, now, ct);
+        }
+
         return new Message
         {
             AccountId = account.Id,
@@ -143,4 +176,52 @@ public sealed class LeadMessenger(
         db.Messages.Add(message);
         return message;
     }
+
+    /// <summary>
+    /// Nothing goes to someone on the do-not-contact list, with one exception: a founder can
+    /// answer by hand someone who wrote to them after opting out. Campaign sends also wait while
+    /// a shared investor has heard from as many workspaces this week as the limit allows.
+    /// </summary>
+    private async Task CheckMayContactAsync(Lead lead, CampaignSource? source, CancellationToken ct)
+    {
+        if (await DoNotContactList.ListedAtAsync(db, lead, ct) is { } listedAt &&
+            (source is not null || !await HasWrittenSinceAsync(lead, listedAt, ct)))
+        {
+            throw new DoNotContactException(DoNotContactMessage(lead));
+        }
+
+        var cap = outreach.InvestorWorkspacesPerWeek;
+        if (source is not null &&
+            lead.InvestorId is { } investorId &&
+            await InvestorCap.FullUntilAsync(db, investorId, lead.WorkspaceId, cap, clock.GetUtcNow(), ct) is { } freeAt)
+        {
+            throw new InvestorBusyException(freeAt, InvestorCap.BusyMessage(FirstName(lead), cap));
+        }
+    }
+
+    private Task<bool> HasWrittenSinceAsync(Lead lead, DateTimeOffset since, CancellationToken ct) =>
+        db.Messages.AnyAsync(m => m.LeadId == lead.Id && m.Direction == MessageDirection.Inbound && m.SentAt > since, ct);
+
+    private async Task<string> WithOptOutFooterAsync(Lead lead, string body, CancellationToken ct)
+    {
+        var link = await optOutLinks.CreateAsync(lead.Id, lead.Email, ct);
+
+        // Read once per scope: a campaign run sends many emails from one workspace.
+        if (!postalAddressLoaded)
+        {
+            postalAddress = await db.Workspaces
+                .Where(w => w.Id == lead.WorkspaceId)
+                .Select(w => w.PostalAddress)
+                .FirstOrDefaultAsync(ct);
+            postalAddressLoaded = true;
+        }
+
+        return OptOutFooter.Append(body, link, postalAddress);
+    }
+
+    private static string DoNotContactMessage(Lead lead) =>
+        $"{lead.FullName} asked not to be contacted through Pitchdex, so nothing more can be sent to them.";
+
+    private static string FirstName(Lead lead) =>
+        lead.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? lead.FullName;
 }

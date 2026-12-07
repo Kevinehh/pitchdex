@@ -10,7 +10,7 @@ public sealed record UpdateLeadCommand(LeadStatus? Status = null, bool? IsStarre
 
 /// <summary>
 /// Moves a lead along the pipeline (a meeting booked, a pass) or stars it. Marking a lead
-/// Meeting or Passed stops any campaign still sending to it.
+/// Meeting, Passed or Opted out stops any campaign still sending to it.
 /// </summary>
 public sealed class UpdateLeadHandler(IAppDbContext db)
 {
@@ -27,16 +27,21 @@ public sealed class UpdateLeadHandler(IAppDbContext db)
         if (command.Status is { } status && status != lead.Status)
         {
             lead.Status = status;
-            if (status is LeadStatus.Meeting or LeadStatus.Passed)
+            if (status is LeadStatus.Meeting or LeadStatus.Passed or LeadStatus.OptedOut)
             {
+                var (stoppedAs, reason) = status switch
+                {
+                    LeadStatus.Meeting => (EnrollmentStatus.Replied, "Meeting booked."),
+                    LeadStatus.Passed => (EnrollmentStatus.Stopped, "The lead passed."),
+                    _ => (EnrollmentStatus.OptedOut, "Marked as opted out."),
+                };
+
                 var running = await db.Enrollments
                     .Where(e => e.LeadId == lead.Id && e.Status == EnrollmentStatus.Active)
                     .ToListAsync(ct);
                 foreach (var enrollment in running)
                 {
-                    enrollment.Finish(
-                        status == LeadStatus.Meeting ? EnrollmentStatus.Replied : EnrollmentStatus.Stopped,
-                        status == LeadStatus.Meeting ? "Meeting booked." : "The lead passed.");
+                    enrollment.Finish(stoppedAs, reason);
                 }
             }
         }

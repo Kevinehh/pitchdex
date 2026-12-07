@@ -22,9 +22,16 @@ import styles from "./CampaignDialogs.module.css"
 
 const PAGE_SIZE = 10
 
-/** Leads already in a conversation are left out of sequences, so they can't be picked. */
-const inConversation = (lead: Lead) =>
-  lead.status === "Replied" || lead.status === "Meeting" || lead.status === "Passed"
+/** Leads already in a conversation, or who opted out, are left out of sequences, so they can't be picked. */
+function unpickableReason(lead: Lead): string | undefined {
+  if (lead.status === "OptedOut") {
+    return "Asked not to be contacted"
+  }
+  if (lead.status === "Replied" || lead.status === "Meeting" || lead.status === "Passed") {
+    return "Already talking with you"
+  }
+  return undefined
+}
 
 export function AddLeadsDialog({ campaign }: { campaign: Campaign }) {
   const [open, setOpen] = useState(false)
@@ -61,7 +68,7 @@ function LeadPicker({ campaign, onDone }: { campaign: Campaign; onDone: () => vo
     return <EnrollSummary result={result} campaignStatus={campaign.status} onDone={onDone} />
   }
 
-  const pickable = (leads.data?.items ?? []).filter((lead) => !inConversation(lead))
+  const pickable = (leads.data?.items ?? []).filter((lead) => !unpickableReason(lead))
   const allOnPage = pickable.length > 0 && pickable.every((lead) => selected.has(lead.id))
   const someOnPage = pickable.some((lead) => selected.has(lead.id))
   const lastPage = leads.data ? Math.max(1, Math.ceil(leads.data.total / PAGE_SIZE)) : 1
@@ -139,13 +146,10 @@ function LeadPicker({ campaign, onDone }: { campaign: Campaign; onDone: () => vo
           </li>
           {leads.data.items.map((lead) => (
             <li key={lead.id} className={styles.row}>
-              <label
-                className={styles.option}
-                title={inConversation(lead) ? "Already talking with you" : undefined}
-              >
+              <label className={styles.option} title={unpickableReason(lead)}>
                 <Checkbox
                   checked={selected.has(lead.id)}
-                  disabled={inConversation(lead)}
+                  disabled={!!unpickableReason(lead)}
                   onCheckedChange={(checked) => toggle([lead.id], checked)}
                 />
                 <span className={styles.leadText}>

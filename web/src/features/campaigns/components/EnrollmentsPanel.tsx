@@ -32,6 +32,7 @@ const filters: { status?: EnrollmentStatus; label: string; count: keyof Enrollme
   { status: "Completed", label: "Finished", count: "completed" },
   { status: "Failed", label: "Failed", count: "failed" },
   { status: "Stopped", label: "Stopped", count: "stopped" },
+  { status: "OptedOut", label: "Opted out", count: "optedOut" },
 ]
 
 const timeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" })

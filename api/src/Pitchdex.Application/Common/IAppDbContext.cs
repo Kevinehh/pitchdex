@@ -5,6 +5,7 @@ using Pitchdex.Domain.Investors;
 using Pitchdex.Domain.Leads;
 using Pitchdex.Domain.Meetings;
 using Pitchdex.Domain.Messages;
+using Pitchdex.Domain.Outreach;
 using Pitchdex.Domain.Workspaces;
 
 namespace Pitchdex.Application.Common;
@@ -31,6 +32,12 @@ public interface IAppDbContext
     DbSet<Meeting> Meetings { get; }
 
     DbSet<ProfileView> ProfileViews { get; }
+
+    /// <summary>Platform-wide, not per workspace: nobody may be sent anything on this list.</summary>
+    DbSet<DoNotContact> DoNotContacts { get; }
+
+    /// <summary>Per workspace, but the investor limit reads every workspace's rows.</summary>
+    DbSet<InvestorContact> InvestorContacts { get; }
 
     DbSet<Workspace> Workspaces { get; }
 

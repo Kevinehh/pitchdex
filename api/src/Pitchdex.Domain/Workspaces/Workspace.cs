@@ -30,6 +30,12 @@ public sealed class Workspace : IHasTimestamps
     /// <summary>The founder's booking page. Fills {{calendly}} in campaign steps and can be added to replies.</summary>
     public string? CalendlyUrl { get; set; }
 
+    /// <summary>
+    /// The founder's postal address, shown at the bottom of every campaign email next to the
+    /// opt-out link. US anti-spam law (CAN-SPAM) expects one in commercial email.
+    /// </summary>
+    public string? PostalAddress { get; set; }
+
     /// <summary>The connected Calendly account that bookings are read from. Empty when not connected.</summary>
     public CalendlyConnection? Calendly { get; set; }
 

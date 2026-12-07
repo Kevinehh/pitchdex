@@ -8,6 +8,7 @@ using Pitchdex.Api.Hosting;
 using Pitchdex.Api.OpenApi;
 using Pitchdex.Api.Workers;
 using Pitchdex.Application;
+using Pitchdex.Application.Outreach;
 using Pitchdex.Infrastructure;
 using Pitchdex.Infrastructure.Messaging;
 using Pitchdex.Infrastructure.Persistence;
@@ -38,6 +39,8 @@ if (!messaging.UsesUnipile && !builder.Environment.IsDevelopment() && !builder.E
 }
 
 builder.Services.AddApplication();
+builder.Services.AddSingleton(
+    builder.Configuration.GetSection(OutreachSettings.Section).Get<OutreachSettings>() ?? new OutreachSettings());
 builder.Services.AddInfrastructure(connectionString, sampleData, messaging);
 builder.Services.AddPitchdexAuth(builder.Environment);
 builder.Services.AddPasswordResetEmail(builder.Configuration, builder.Environment);

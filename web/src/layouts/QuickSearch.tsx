@@ -72,10 +72,7 @@ function SearchPanel({ onDone }: { onDone: () => void }) {
   const search = useDebouncedValue(term.trim(), 200)
   const searchLeads = search.length >= MIN_LEAD_SEARCH
   const campaigns = useCampaigns()
-  const leads = useLeads(
-    { page: 1, pageSize: SHOWN_PER_GROUP, search },
-    { enabled: searchLeads },
-  )
+  const leads = useLeads({ page: 1, pageSize: SHOWN_PER_GROUP, search }, { enabled: searchLeads })
 
   const results = useMemo(() => {
     const needle = term.trim().toLowerCase()
@@ -83,7 +80,13 @@ function SearchPanel({ onDone }: { onDone: () => void }) {
 
     const pages: Result[] = [...mainNav, settingsNav]
       .filter((item) => matches(item.label))
-      .map((item) => ({ id: item.to, group: "Pages", label: item.label, to: item.to, icon: item.icon }))
+      .map((item) => ({
+        id: item.to,
+        group: "Pages",
+        label: item.label,
+        to: item.to,
+        icon: item.icon,
+      }))
     const campaignResults: Result[] = (campaigns.data ?? [])
       .filter((campaign) => matches(campaign.name))
       .slice(0, SHOWN_PER_GROUP)

@@ -68,6 +68,23 @@ minutes and LinkedIn accounts every 20, because Unipile limits LinkedIn requests
 stored; the rest of a founder's mailbox is ignored. Once the app has a public address, Unipile
 webhooks can replace the polling.
 
+## Opt-outs and investor limits
+
+Every founder searches the same investors, so Pitchdex protects them, and everyone's
+deliverability, in the one place every send goes through (`LeadMessenger`):
+
+- **Opt-out link.** Each campaign email ends with the founder's postal address (Settings, Email
+  footer) and "Not interested? Let me know here:" with a signed link to `/api/u/<token>`. Opening
+  it only asks; confirming puts the address on the platform-wide do-not-contact list, marks the
+  lead as opted out and stops the founder's sequences to them. Emails written by hand from the
+  Inbox go as written.
+- **Do-not-contact list.** Nothing is sent to anyone on it, from any workspace. A founder can
+  still answer someone who writes to them afterwards. Admins add people with the
+  `do-not-contact` command (see [infra/README.md](infra/README.md)).
+- **Founders per investor.** A shared investor hears from at most 20 workspaces in a rolling week
+  (`Outreach:InvestorWorkspacesPerWeek`, 0 turns it off). Campaign steps past that wait, and the
+  campaign's Leads tab says why. Workspaces already writing to the investor carry on.
+
 ## Deploying
 
 Production and test run on AWS. The setup, first-time steps and investor imports are in [infra/README.md](infra/README.md).
