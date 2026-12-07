@@ -16,12 +16,17 @@ type AccountPickerProps = {
   invalid?: boolean
 }
 
-/** Chooses which connected account a message is sent from. */
+/**
+ * Chooses which connected account a message is sent from. A mailbox shows its address next to
+ * the name; a LinkedIn account's address is LinkedIn's internal id, so it shows the name alone.
+ */
 export function AccountPicker({ id, accounts, value, onChange, invalid }: AccountPickerProps) {
   const items = Object.fromEntries(
     accounts.map((account) => [
       account.id,
-      account.address ? `${account.displayName} · ${account.address}` : account.displayName,
+      account.address?.includes("@")
+        ? `${account.displayName} · ${account.address}`
+        : account.displayName,
     ]),
   )
 
